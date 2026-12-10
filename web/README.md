@@ -20,7 +20,7 @@ web/
 ├── rays.js         ray tests: "what does a line from here hit first?" (the view check, clicks)
 ├── sun.js          where the sun is at a given Boston date and time, and whether it reaches a spot
 ├── floors.js       floor numbers from a building's floor plan ("Floor ~19 of 60")
-├── wall.js         the clicked wall as a grid of floors x columns, and its hours of sun
+├── wall.js         the clicked wall as a grid of floors x columns (View from front aims at its middle)
 ├── units.js        extra building details and apartment positions (Ora Seaport), and their mismatches
 ├── README.md       this file
 └── data/           made by export_web.py, never edited by hand (see below)
@@ -86,6 +86,26 @@ Everything is in feet with Z up, x east, y north, centered on the same origin as
 - **Show future buildings**: shows or hides the approved / under-construction layer.
 - **Clicking** (`pick` in rays.js): a ray from the camera through the mouse finds the first building or
   ground it hits. The ground counts too, so a click on a street does not select a building behind it.
+
+### Mouse
+| Mouse | What it does |
+|---|---|
+| Left click on a building | Selects it, and sets the spot if you clicked a wall. A roof click on another building removes the old spot |
+| Double left click on a roof | Sets the spot on that building's wall nearest to the click, just under the roof (`nearestWallSpot`) |
+| Right click | Opens the menu of the selected building and spot, without changing them (anywhere on the map). With nothing selected, it selects what's under the mouse first. The menu: save the building, save the spot, add notes about the spot, view from top, view from front, copy address (floor included) |
+| Left drag | Moves (pans) the map |
+| Right drag or middle drag | Rotates and tilts around the point you look at (Shift/Ctrl/Cmd + left drag too) |
+| Middle click | Swings the camera between looking straight down and looking at the buildings from the side (`toggleTilt`) |
+| Wheel | Zooms |
+
+- **Notes** belong to a saved spot (`note` in `localStorage`). Adding a note to an unsaved spot saves it under
+  the building's name. Notes show in the spot panel, the building box and the Saved list's tooltip.
+- **View from front** looks at the middle of the clicked wall, almost level. After a roof click it looks from
+  the side the camera is on.
+- **Copy address**: the city data has no address column, so the address is the first building name that
+  starts with a number (a building's other names first, e.g. Ora's "899 Congress Street"). Named buildings
+  without one (e.g. "West End Library") have no address to copy. The floor is the clicked spot's floor:
+  exact with the apartment when the building has apartment data, otherwise "(approx.)".
 
 ### Labels and the Show section (Notebook 8, Steps 7-8)
 - **Street names** are HTML labels pinned to 3D points (three.js `CSS2DRenderer`). Which ones show
@@ -169,8 +189,8 @@ On the page:
 
 ### The spot: view and sun (Notebook 8, Step 9)
 Clicking a **wall** (a face that is close to vertical) sets *the spot*: a point 2 ft in front of the wall,
-like `windows.locate`. The Spot panel describes it with `floors.js` + `wall.js`, e.g. *"Floor ~19 of 60
-(manual count, level estimated), south-facing wall (159°), about 5 ft from the wall's left end (wall ~60 ft wide)"*.
+like `windows.locate`. The Spot panel describes it with `floors.js`, e.g. *"South-facing, floor 3 of 4
+(estimated)"*.
 
 - **View check** (`viewCheck` in rays.js): level rays every 2° across the half the wall faces, up to
   2 miles. Each ray is:
@@ -186,12 +206,6 @@ like `windows.locate`. The Spot panel describes it with `floors.js` + `wall.js`,
   - **sun**: direct sun.
 
   Hover over the timeline to see the sun ray of that moment.
-- **Whole wall** (wall.js):
-  - The wall is cut into cells: one row per floor (or ~12 ft bands without a floor plan) and ~10 ft
-    columns.
-  - The sun test runs for the center of every cell over the day.
-  - The cells are colored from dark blue (no sun) to yellow (most sun).
-  - The work is done in small batches so the page doesn't freeze.
 
 `rays.js`, `sun.js` and `floors.js` are JavaScript copies of `citymap/rays.py`, `citymap/sun.py` and
 `citymap/floors.py`. They were checked to give the same numbers as the notebooks. If you change the
@@ -209,10 +223,12 @@ From the project folder:
 
 ```
 .venv/bin/python export_web.py                 # (re)build web/data/
-python3 -m http.server -d web 8000             # then open http://localhost:8000
+python3 serve.py                               # then open http://localhost:8000
 ```
 
-Stop the server with **Ctrl+C**. Opening `index.html` directly as a file does **not** work, because
+Stop the server with **Ctrl+C**. `serve.py` is `python3 -m http.server -d web 8000` with browser caching
+turned off: with the plain server, the browser can keep showing old copies of `app.js` or the data files
+after they change, even after a reload. Opening `index.html` directly as a file does **not** work, because
 browsers block loading data files from `file://`.
 
 To include the building details and apartments (`data/buildings/`), add `--with-units`. The apartment

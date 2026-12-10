@@ -14,7 +14,7 @@ export const LATITUDE = 42.3492;
 export const LONGITUDE = -71.0752;
 
 export const STATE_COLORS = {
-  "sun": "#c77700", "sun?": "#e0a73a", "shade": "#5b6c8f", "behind wall": "#c9c9c9", "night": "#2b2b2b",
+  "sun": "#c77700", "sun?": "#e0a73a", "shade": "#5b6c8f", "behind wall": "#c9c9c9", "night": "#2f4f8f",   // night: dark blue, visible on the dark panel
 };
 
 const rad = (degrees) => (degrees * Math.PI) / 180;

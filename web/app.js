@@ -8,9 +8,11 @@ import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer
 import { buildCollision, buildTerrainCollision, pick, firstHit, viewCheck, rayLines, rayDirection, trueBearing,
          compassLabel, OUTCOME_COLORS } from "./rays.js";
 import { sunSteps, exposure, hours, sunriseSunset, clockText, STATE_COLORS } from "./sun.js";
-import { wallCells, wallSunHours, wallMesh, HOURS_GRADIENT } from "./wall.js";
-import { floorAtHeight, spotText, countText, hasFloors } from "./floors.js";
-import { attachBuildingUnits, unitAt, unitLines, buildingDetailLines, websiteLink } from "./units.js";
+import { wallCells } from "./wall.js";
+import { floorAtHeight, spotText, hasFloors } from "./floors.js";
+import { landUseCategory, condoText } from "./landuse.js";
+import { useFacade, setFacadeOn, setFacadeDefaultColor } from "./facade.js";
+import { attachBuildingUnits, unitAt, unitLines, websiteLink } from "./units.js";
 
 // ------------------------------------------------------------------ settings (Notebook 6's STYLE etc.)
 
@@ -19,8 +21,8 @@ const STYLE = {
   buildingColor: "#fbfaf6",
   highlightColor: "#fff59d",    // light yellow, so the red spot marker stands out
   groupColor: "#ff8c00",
-  blockerColor: "#ff8c00",      // buildings that block the view (Step 9.1)
-  shadeColor: "#7b61ff",        // buildings that shade the spot (Step 9.2)
+  blockerColor: "#ffb366",      // buildings that block the view (Step 9.1): a lighter orange
+  shadeColor: "#b8a9ff",        // the building that shades the spot, and its line (Step 9.2): a light purple
   spotColor: "#ff0000",         // the spot marker: red
   startView: { position: [-10500, -9350, 4000], target: [-10900, -4900, 0] },
   overviewView: { position: [-12500, -34500, 20500], target: [-12500, -10000, 0] },
@@ -80,10 +82,22 @@ const COLOR_CHOICES = {
 const ARRAY_TYPES = { uint8: Uint8Array, uint16: Uint16Array, uint32: Uint32Array, float32: Float32Array };
 
 // One .bin.gz tile file -> { header, arrays }. The format is explained in export_web.py, write_tile_file.
+// Download a file, trying up to 3 times: a download that fails or hangs for 60 s is started again.
+async function fetchBytes(url, tries = 3) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(60000) });
+      if (!response.ok) throw new Error(`${url}: ${response.status}`);
+      return await response.arrayBuffer();
+    } catch (error) {
+      if (attempt >= tries) throw error;
+      console.warn(`Retrying ${url} (${error.message})`);
+    }
+  }
+}
+
 async function readTileFile(url) {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url}: ${response.status}`);
-  let buffer = await response.arrayBuffer();
+  let buffer = await fetchBytes(url);
   const firstBytes = new Uint8Array(buffer, 0, 2);
   if (firstBytes[0] === 0x1f && firstBytes[1] === 0x8b) {        // gzip's signature: decompress it ourselves
     const stream = new Blob([buffer]).stream().pipeThrough(new DecompressionStream("gzip"));
@@ -100,7 +114,7 @@ async function readTileFile(url) {
 }
 
 async function readBuildingTable(url) {
-  const table = await (await fetch(url)).json();
+  const table = JSON.parse(new TextDecoder().decode(await fetchBytes(url)));
   return table.rows.map((values) => Object.fromEntries(table.columns.map((column, i) => [column, values[i]])));
 }
 
@@ -122,7 +136,11 @@ scene.background = new THREE.Color(STYLE.background);
 
 const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 5, 300000);
 camera.up.set(0, 0, 1);
-const controls = new MapControls(camera, renderer.domElement);   // left drag: pan, right drag: rotate, wheel: zoom
+// Mouse: left drag pans, right drag and middle drag rotate/tilt, the wheel zooms. Clicks (no movement):
+// left selects the building and spot, right selects and opens the menu (showMenu), middle swings between
+// looking down and looking from the side (toggleTilt).
+const controls = new MapControls(camera, renderer.domElement);
+controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.ROTATE };
 controls.maxPolarAngle = Math.PI / 2 - 0.05;
 controls.enableDamping = true;
 
@@ -132,6 +150,7 @@ sunLight.position.set(-0.5, -0.8, 1);
 scene.add(sunLight);
 
 const buildingMaterial = new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, shininess: 0, specular: 0x000000 });
+setFacadeDefaultColor(STYLE.buildingColor);                       // buildings in this color get their wall color
 
 function setView(view) {
   camera.position.set(...view.position);
@@ -140,13 +159,124 @@ function setView(view) {
 }
 
 let flight = null;
-function flyTo(view) {
+// Fly the camera to a view. The aimed-at point lands in the middle of the part of the screen the panels
+// don't cover (between the left panel and the Spot panel), unless centered = false (Home view, Overview).
+function flyTo(view, centered = true) {
+  const target = new THREE.Vector3(...view.target);
+  const position = new THREE.Vector3(...view.position);
+  if (centered) {
+    const shift = freeArea().shiftPx * worldPerPixel(position.distanceTo(target));
+    const right = target.clone().sub(position).cross(camera.up).setZ(0).normalize();
+    target.addScaledVector(right, shift);
+    position.addScaledVector(right, shift);
+  }
   flight = {
     start: performance.now(),
     fromPosition: camera.position.clone(), fromTarget: controls.target.clone(),
-    toPosition: new THREE.Vector3(...view.position), toTarget: new THREE.Vector3(...view.target),
+    toPosition: position, toTarget: target,
   };
   render();
+}
+
+// The part of the screen not covered by the left panel or the Spot panel: its width, its width / height,
+// and how far (px) the screen's middle is to the left of its middle (negative = to the right).
+function freeArea() {
+  const visible = (id) => { const box = $(id).getBoundingClientRect(); return box.width > 0 ? box : null; };
+  const leftBox = visible("controls"), rightBox = visible("spot");
+  const left = leftBox ? leftBox.right : 0;
+  const right = rightBox ? rightBox.left : window.innerWidth;
+  const width = right - left;
+  if (width < 200) return { width: window.innerWidth, aspect: camera.aspect, shiftPx: 0 };   // phone: panels cover it
+  return { width, aspect: width / window.innerHeight, shiftPx: (window.innerWidth - left - right) / 2 };
+}
+// Feet per screen pixel at this distance from the camera.
+const worldPerPixel = (distance) => (2 * distance * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / window.innerHeight;
+// The distance at which something `heightFt` tall and `widthFt` wide fills the free area (with some margin).
+function fitDistance(heightFt, widthFt, margin = 1.3) {
+  const needed = margin * Math.max(heightFt, widthFt / freeArea().aspect);
+  return needed / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+}
+
+// The middle click: swing the camera around the point it looks at, from looking down to looking at the
+// buildings from the side, or back. Same distance and compass direction; only the tilt changes.
+const TILT = { topDeg: 0.5, sideDeg: 80, switchAtDeg: 45 };     // degrees away from straight down
+function toggleTilt() {
+  const offset = camera.position.clone().sub(controls.target);
+  const distance = offset.length();
+  const fromTilt = Math.acos(THREE.MathUtils.clamp(offset.z / distance, -1, 1));
+  const toSide = fromTilt < THREE.MathUtils.degToRad(TILT.switchAtDeg);
+  flight = {
+    start: performance.now(), orbit: true, target: controls.target.clone(), distance,
+    azimuth: Math.atan2(offset.y, offset.x), fromTilt,
+    toTilt: THREE.MathUtils.degToRad(toSide ? TILT.sideDeg : TILT.topDeg),
+  };
+  say(toSide ? "Side view (middle click again to look down)" : "Top view (middle click again for the side view)");
+  render();
+}
+function orbitPosition(f, tilt) {
+  return f.target.clone().add(new THREE.Vector3(Math.sin(tilt) * Math.cos(f.azimuth),
+                                                Math.sin(tilt) * Math.sin(f.azimuth), Math.cos(tilt)).multiplyScalar(f.distance));
+}
+
+// Menu: straight down on the building, north up.
+function topView(row) {
+  const [xMin, yMin, , xMax, yMax, zMax] = row.box;
+  const above = Math.max(3 * Math.max(xMax - xMin, yMax - yMin), 800);
+  return { position: [(xMin + xMax) / 2, (yMin + yMax) / 2 - 1, zMax + above], target: [(xMin + xMax) / 2, (yMin + yMax) / 2, zMax] };
+}
+
+// Menu: the building seen almost level, from in front of the clicked wall (the middle of that wall), or,
+// after a roof click, from the side the camera is on now.
+// Menu: the building seen almost level from the side: turned 90° from the front view (the clicked wall's
+// direction, or the camera's side after a roof click), on whichever side the camera is nearer to now.
+// The clicked wall seen at an angle: 50° to one side of straight in front of it and from above (30° down),
+// aimed at the spot, so the spot, its wall and the building show over the neighbors (a level, side-on view
+// was hidden behind them in a dense block). After a roof click: the same around the building's middle, from
+// the side the camera is on now. Of the two sides, the one nearer the camera.
+const SIDE_VIEW = { turnDeg: 50, downDeg: 30 };
+function sideView(row) {
+  const [xMin, yMin, zMin, xMax, yMax, zMax] = row.box;
+  const hasSpot = spot && spot.row === row;
+  const aim = hasSpot ? spot.point.clone() : new THREE.Vector3((xMin + xMax) / 2, (yMin + yMax) / 2, (zMin + zMax) / 2);
+  const toCamera = new THREE.Vector3(camera.position.x - aim.x, camera.position.y - aim.y, 0);
+  const front = (hasSpot ? spot.normal.clone().setZ(0) : toCamera.clone());
+  if (front.lengthSq() < 1e-6) front.set(0, -1, 0);
+  front.normalize();
+  const turn = THREE.MathUtils.degToRad(SIDE_VIEW.turnDeg);
+  const left = front.clone().applyAxisAngle(new THREE.Vector3(0, 0, 1), turn);
+  const right = front.clone().applyAxisAngle(new THREE.Vector3(0, 0, 1), -turn);
+  const across = left.dot(toCamera) >= right.dot(toCamera) ? left : right;
+  const size = Math.max(zMax - zMin, Math.hypot(xMax - xMin, yMax - yMin));
+  const distance = Math.max(fitDistance(size * 0.8, size * 1.2), 250);
+  const down = THREE.MathUtils.degToRad(SIDE_VIEW.downDeg);
+  const position = aim.clone().addScaledVector(across, distance * Math.cos(down));
+  position.z += distance * Math.sin(down);
+  return { position: position.toArray(), target: aim.toArray() };
+}
+
+function frontView(row) {
+  const [xMin, yMin, zMin, xMax, yMax, zMax] = row.box;
+  const aim = new THREE.Vector3((xMin + xMax) / 2, (yMin + yMax) / 2, (zMin + zMax) / 2);
+  let out, width = Math.max(xMax - xMin, yMax - yMin);
+  if (spot && spot.row === row) {
+    out = spot.normal.clone();
+    let wallPoint = spot.surfacePoint.clone();
+    if (spot.wall) {                                               // the middle of the clicked wall
+      const s = spot.surfacePoint.dot(spot.wall.right);
+      width = spot.wall.width * spot.wall.columns;
+      wallPoint = wallPoint.addScaledVector(spot.wall.right, spot.wall.sMin + width / 2 - s);
+    }
+    aim.x = wallPoint.x;
+    aim.y = wallPoint.y;
+  } else {
+    out = new THREE.Vector3(camera.position.x - aim.x, camera.position.y - aim.y, 0);
+    if (out.lengthSq() < 1) out.set(0, -1, 0);
+    out.normalize();
+  }
+  const distance = Math.max(1.6 * Math.max(zMax - zMin, width / camera.aspect), 400);
+  const position = aim.clone().addScaledVector(out, distance);
+  position.z += distance * Math.tan(THREE.MathUtils.degToRad(6));   // a little above level (the controls stop at 3°)
+  return { position: position.toArray(), target: aim.toArray() };
 }
 
 function buildingView(row, fromAngle = 20, downAngle = 30) {
@@ -161,14 +291,41 @@ function buildingView(row, fromAngle = 20, downAngle = 30) {
 
 // A camera in front of the spot's wall, looking at it (like windows.wall_view), or from behind and above
 // looking out over the view fan.
-function spotView(spot, kind) {
+function spotView(spot, kind, fan = null) {
   const out = new THREE.Vector3(spot.normal.x, spot.normal.y, 0).normalize();
-  if (kind === "fan") {
-    return { position: spot.point.clone().addScaledVector(out, -2500).add(new THREE.Vector3(0, 0, 5000)).toArray(),
-             target: spot.point.clone().addScaledVector(out, 3000).toArray() };
-  }
+  if (kind === "fan") return fanView(spot, out, fan);
   return { position: spot.point.clone().addScaledVector(out, 900).add(new THREE.Vector3(0, 0, -40)).toArray(),
            target: spot.point.toArray() };
+}
+
+// The view check: from behind the spot's building and above, looking down at about 55°, close enough that
+// the building and its rays fill the screen. The rays reach R feet: the 80th-percentile ray length, kept
+// between 300 ft and 3,000 ft so a few long rays (or 2-mile open ones) don't make the building tiny.
+function fanView(spot, out, fan) {
+  const lengths = (fan || []).map((ray) => ray.distance).sort((a, b) => a - b);
+  const reach = lengths.length ? lengths[Math.floor(0.8 * (lengths.length - 1))] : 1500;
+  const R = THREE.MathUtils.clamp(reach, 300, 3000);
+  const target = spot.point.clone().addScaledVector(out, 0.35 * R);
+  target.z = spot.row.box[2];                                      // ground level under the spot
+  const distance = fitDistance(1.3 * R, 2.1 * R, 1.1);           // the fan is ~2R wide (88° each side)
+  const down = THREE.MathUtils.degToRad(55);
+  const position = target.clone().addScaledVector(out, -distance * Math.cos(down));
+  position.z += distance * Math.sin(down);
+  return { position: position.toArray(), target: target.toArray() };
+}
+
+// The sun check: the spot's building, zoomed in to fill the screen, seen from in front of the clicked wall
+// and a little above (25° down), so the wall and its sun ray are in view.
+function sunView(spot) {
+  const [xMin, yMin, zMin, xMax, yMax, zMax] = spot.row.box;
+  const out = new THREE.Vector3(spot.normal.x, spot.normal.y, 0).normalize();
+  const target = new THREE.Vector3((xMin + xMax) / 2, (yMin + yMax) / 2, (zMin + zMax) / 2);
+  const width = Math.hypot(xMax - xMin, yMax - yMin);
+  const distance = Math.max(fitDistance(zMax - zMin, width), 300);
+  const down = THREE.MathUtils.degToRad(25);
+  const position = target.clone().addScaledVector(out, distance * Math.cos(down));
+  position.z += distance * Math.sin(down);
+  return { position: position.toArray(), target: target.toArray() };
 }
 
 // ------------------------------------------------------------------ making meshes from the tile files
@@ -185,7 +342,9 @@ function makeTerrain(header, heights, photoUrl) {
   const texture = new THREE.TextureLoader().load(photoUrl, () => render());
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
-  return new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: texture }));
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: texture }));
+  mesh.userData.photo = { texture, bounds: [left, right, bottom, top] };   // also laid on the roofs (facade.js)
+  return mesh;
 }
 
 function makeBuildings(header, arrays) {
@@ -224,6 +383,7 @@ function rgb255(hex) {
 // ------------------------------------------------------------------ state
 
 const world = { layers: [], terrains: [], area: null };   // what the rays test against (rays.js)
+let tilesLoading = true;   // until every tile is in: the map works, but view / sun / wall checks would miss buildings
 let currentRows = [];
 let colorChoice = "Normal";
 let highlighted = null;          // the highlighted row, or null
@@ -236,10 +396,12 @@ function layerColor(layer, row) {
   if (row === highlighted) return STYLE.highlightColor;
   if (marked.has(row)) return marked.get(row);
   if (layer.kind === "future") return FUTURE_STATUS_COLORS[row.status] || STYLE.groupColor;
+  if (minFloors > 0) return meetsMinFloors(row) ? STYLE.groupColor : STYLE.buildingColor;   // Min. floors
   return COLOR_CHOICES[colorChoice].color(row);
 }
 
 function recolor(layer) {
+  if (!layer) return;                                            // its tile hasn't loaded yet: addLayer colors it
   layer.rows.forEach((row, i) => layer.buildingColors.set(rgb255(layerColor(layer, row)), i * 3));
   paintLayer(layer);
 }
@@ -248,6 +410,10 @@ function recolor(layer) {
 
 const $ = (id) => document.getElementById(id);
 const say = (text) => { $("message").textContent = text; };
+const stillLoading = () => {
+  if (tilesLoading) say("Still loading tiles: this check needs all of them. Try again in a moment.");
+  return tilesLoading;
+};
 const feet = (value) => `${Math.round(value).toLocaleString()} ft`;
 const nameOf = (row) => (row && row.name) || "(no name)";
 
@@ -273,20 +439,34 @@ function rowButton(row, text) {
 }
 
 function updateLegend() {
-  const entries = [...COLOR_CHOICES[colorChoice].legend];
-  if ($("future-box").checked) entries.push(...Object.entries(FUTURE_STATUS_COLORS));
-  $("legend").replaceChildren(...entries.map(([label, color]) => el("div", {}, swatch(color), label)));
+  const item = ([label, color]) => el("div", {}, swatch(color), label);
+  const legend = minFloors > 0 ? [[`${minFloors} or more floors`, STYLE.groupColor]] : COLOR_CHOICES[colorChoice].legend;
+  $("legend").replaceChildren(...legend.map(item));
+  // The future buildings' colors go under their checkbox (in Filters), only while they're shown.
+  $("future-legend").replaceChildren(...($("future-box").checked ? Object.entries(FUTURE_STATUS_COLORS).map(item) : []));
 }
 
+// Only fields that have a value: empty or unknown ones are left out, and a line with nothing left is dropped.
+// Status is shown only for buildings not built yet (Board Approved, Under Construction), not for Current ones.
 function buildingLines(row) {
-  const show = (value, unknown = "not in city data") => (value == null ? unknown : value);
+  const known = (value) => value != null && value !== "" && !/^(unknown|\?)$/i.test(String(value).trim());
+  const line = (sep, ...parts) => parts.filter(([, value]) => known(value))
+    .map(([label, value, unit = ""]) => `${label ? `${label}: ` : ""}${value}${unit}`).join(sep);
+  // Category and the city's land use in one: "Mixed use (RES /COMMERCIAL USE)", or just the land use
+  // when it has no category ("OTHER EXEMPT BLDG").
+  const category = landUseCategory(row.land_use);
+  const landUse = !known(row.land_use) ? null
+    : row.land_use === "CONDO MAIN" ? condoText(row)                // what its units are, not a guessed use
+    : category ? `${category} (${row.land_use})` : row.land_use;
   return [
-    `Height: ${row.height_ft == null ? "?" : Math.round(row.height_ft)} ft   Floors: ${show(row.floors)}`,
-    `Type: ${show(row.struct_type, "?")}, use: ${show(row.struct_use, "unknown")}`,
-    `Land use (parcel): ${show(row.land_use)}   Built: ${show(row.year_built)}`,
-    `Status: ${show(row.status, "?")}`,
-    `Tile: ${row.tile}   ID: ${row.id}`,
-  ];
+    // Floors: the city's count; without one, the count estimated from the height (once, not on a second line).
+    line("   ", ["Height", row.height_ft == null ? null : Math.round(row.height_ft), " ft"],
+      ["Floors", row.floors ?? (hasFloors(row) ? `${row.floor_count} (estimated)` : null)]),
+    // Type only for the non-buildings (Wall, Dock, Bridge).
+    line(", ", ["Type", row.struct_type === "Building" ? null : row.struct_type], ["Use", row.struct_use]),
+    line("   ", [null, landUse], ["Built", row.year_built]),
+    row.status !== "Current" ? line("", ["Status", row.status]) : "",
+  ].filter(Boolean);
 }
 
 // The building's information; extra = more lines under it (the clicked spot, or a saved place's note).
@@ -297,14 +477,10 @@ function showInfo(row, extra = []) {
   if (!row) { info.style.display = "none"; return; }
   const close = el("button", { className: "close" }, "×");
   close.onclick = () => select(null);
-  const floorsLine = hasFloors(row) ? [`Floors (estimated levels): ${countText(row)} (${row.floor_source})`] : [];
   info.replaceChildren(close, el("div", { className: "name" }, nameOf(row)),
-    ...[...buildingLines(row), ...floorsLine].map((line) => el("div", { className: "small" }, line)));
-  if (row.google_link) info.append(el("a", { href: row.google_link, target: "_blank", rel: "noopener" }, "Open in Google Maps"));
-  if (row.unitsData) {                                             // extra details (data/buildings/, e.g. Ora Seaport)
-    info.append(el("div", { className: "small detail-title" }, "Building details"),
-      ...websiteLinkElements(row.unitsData), ...buildingDetailLines(row.unitsData).map(lineElement));
-  }
+    ...buildingLines(row).map((line) => el("div", { className: "small" }, line)));
+  // (Buildings with extra data, e.g. Ora Seaport, no longer list their "Building details" here: the apartment
+  //  at a clicked spot and the website link are in the Spot panel.)
   for (const [i, line] of [].concat(extra).filter(Boolean).entries()) {
     const element = lineElement(line);
     if (i === 0) element.style.marginTop = "6px";
@@ -317,7 +493,8 @@ function showInfo(row, extra = []) {
 // One line of the info box. ⚠ = the website contradicts itself (highlighted); ℹ / ? = a note about the
 // 3D model or the city's data, or something nobody says (units.js, noteText).
 function lineElement(line) {
-  const className = line.startsWith("⚠") ? "small mismatch" : /^[ℹ?] /.test(line) ? "small data-note" : "small";
+  const className = line.startsWith("⚠") ? "small mismatch" : /^[ℹ?] /.test(line) ? "small data-note"
+    : line.startsWith("Note: ") ? "small note" : "small";
   return el("div", { className }, line);
 }
 
@@ -334,13 +511,37 @@ function select(row, extra = []) {
     if ((previous && previous.layerRef === layer) || (row && row.layerRef === layer)) recolor(layer);
   }
   showInfo(row, extra);
+  if (row) rememberRecent(row);
   render();
+}
+
+// --- the last 5 buildings clicked (or opened), newest first: kept in this browser only, like Saved
+const RECENT_STORAGE_KEY = "boston3d.recent.v1";
+const RECENT_MAX = 5;
+let recentKeys = [];
+function readRecent() {
+  try {
+    const list = JSON.parse(localStorage.getItem(RECENT_STORAGE_KEY) || "[]");
+    return Array.isArray(list) ? list.slice(0, RECENT_MAX) : [];
+  } catch { return []; }
+}
+function rememberRecent(row) {
+  const key = savedKey(row);
+  recentKeys = [key, ...recentKeys.filter((k) => k !== key)].slice(0, RECENT_MAX);
+  try { localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(recentKeys)); } catch { /* storage blocked: this visit only */ }
+  drawRecent();
+}
+function drawRecent() {
+  const rows = recentKeys.map((key) => rowsBySavedKey.get(key)).filter(Boolean);
+  $("recent-count").textContent = rows.length ? `(${rows.length})` : "";
+  $("recent-list").replaceChildren(...rows.map((row) => rowButton(row, nameOf(row))));
+  $("recent-note").textContent = rows.length ? "" : "Buildings you click show here.";
 }
 
 function goTo(row) {
   select(row);
   flyTo(buildingView(row));
-  say(`Showing: ${nameOf(row)}`);
+  say(nameOf(row));
 }
 
 // ------------------------------------------------------------------ Notebook 6: search, colors, future
@@ -366,30 +567,83 @@ function search(text) {
 
 function setColorChoice(choice) {
   colorChoice = choice;
+  // Wall colors and roof photos stay on: facade.js gives them only to buildings still in the plain color,
+  // so the ones this choice colors (e.g. Residential in orange) stand out and the rest keep their own look.
   for (const layer of world.layers) if (layer.kind === "current") recolor(layer);
   const colored = choice === "Normal" ? 0
     : currentRows.filter((row) => COLOR_CHOICES[choice].color(row) !== STYLE.buildingColor).length;
   updateLegend();
-  say(choice === "Normal" ? "Color: Normal" : `Color: ${choice} (${colored.toLocaleString()} buildings colored)`);
+  say(choice === "Normal" ? "" : `${colored.toLocaleString()} buildings colored`);
   render();
 }
+
+// --- Min. floors: today's buildings with at least this many floors are colored orange (0 = off); every other
+// building keeps its usual look. It wins over the "Color by" choice while it's on (layerColor).
+// Future buildings have no floor counts and keep their own colors.
+let minFloors = 0;
+// Only real buildings (as the "Color by" choices): bridges, docks and walls get floor counts estimated from
+// their height too, so a tall bridge would otherwise turn orange.
+const meetsMinFloors = (row) => minFloors > 0 && isBuilding(row) && (row.floor_count ?? 0) >= minFloors;
+
+function setMinFloors(value) {
+  minFloors = value;
+  $("floors-value").textContent = value ? String(value) : "off";
+  for (const layer of world.layers) if (layer.kind === "current") recolor(layer);
+  updateLegend();
+  const count = value ? currentRows.filter(meetsMinFloors).length : 0;
+  say(value ? `${count.toLocaleString()} buildings with ${value} or more floors` : "");
+  render();
+}
+$("floors-slider").addEventListener("input", (event) => setMinFloors(Number(event.target.value)));
 
 function setFutureVisible(visible) {
   for (const layer of world.layers) if (layer.kind === "future") layer.mesh.visible = visible;
   if (!visible && highlighted && highlighted.layer === "future") select(null);
   updateLegend();
-  say(visible ? "Future buildings shown (they also count in the view and sun checks)"
-              : "Future buildings hidden");
   render();
 }
 
 $("search-form").addEventListener("submit", (event) => { event.preventDefault(); search($("search-text").value); });
+// The arrow next to Search: shows or hides everything under the search (closed when the page opens).
+$("more-button").onclick = () => {
+  const box = $("more-controls"), open = box.hidden;
+  box.hidden = !open;
+  $("more-button").textContent = open ? "▴" : "▾";
+  $("more-button").setAttribute("aria-expanded", String(open));
+  $("more-button").title = open ? "Fewer options" : "More options";
+};
+// Tab in the empty search box takes the example (the placeholder's "Ora Seaport") and searches for it.
+const SEARCH_EXAMPLE = "Ora Seaport";
+$("search-text").addEventListener("keydown", (event) => {
+  if (event.key !== "Tab" || event.shiftKey || $("search-text").value.trim()) return;
+  event.preventDefault();
+  $("search-text").value = SEARCH_EXAMPLE;
+  search(SEARCH_EXAMPLE);
+});
 for (const choice of Object.keys(COLOR_CHOICES)) $("color-menu").append(new Option(choice, choice));
 $("color-menu").addEventListener("change", (event) => setColorChoice(event.target.value));
 $("future-box").addEventListener("change", (event) => setFutureVisible(event.target.checked));
-$("home-button").onclick = () => flyTo(STYLE.startView);
-$("overview-button").onclick = () => flyTo(STYLE.overviewView);
-$("clear-button").onclick = () => select(null);
+$("home-button").onclick = () => flyTo(STYLE.startView, false);
+$("overview-button").onclick = () => flyTo(STYLE.overviewView, false);
+// Clear: remove the spot with its view rays, sun rays and colored buildings, set "Color by" back to Normal
+// and Min. floors to off, and leave only the selected building. Pressed again (nothing else left): unselect the building too.
+$("clear-button").onclick = () => {
+  const colored = colorChoice !== "Normal", filtered = minFloors > 0;
+  if (colored) {                                                   // "Color by" back to Normal too
+    $("color-menu").value = "Normal";
+    setColorChoice("Normal");
+  }
+  if (filtered) {                                                  // and Min. floors back to off
+    $("floors-slider").value = 0;
+    setMinFloors(0);
+  }
+  if (!spot && !marked.size) { if (!colored && !filtered) select(null); return; }
+  showShadeLink(null);
+  showBlocker(null);
+  clearSpot();
+  if (highlighted) showInfo(highlighted, []);
+  render();
+};
 
 // ------------------------------------------------------------------ Notebook 8, Step 9: the spot
 
@@ -433,26 +687,27 @@ function setSpotFrom({ layer, buildingNumber, row, surfacePoint, normal, saved =
   const bearing = trueBearing(normal);
   spot = { layer, buildingNumber, row, surfacePoint, point: surfacePoint.clone().addScaledVector(normal, SPOT_OUT_FT),
            normal, bearing, saved };
-  spot.wall = wallCells(spot);                                     // this wall's grid: its column, and "Color the wall"
+  spot.wall = wallCells(spot);                                     // this wall's outline (View from front aims at its middle)
 
   let description;
   if (saved) {
     description = saved.description;                               // the words it was saved with
   } else if (hasFloors(row)) {
-    const fromLeft = spot.wall ? surfacePoint.dot(spot.wall.right) - spot.wall.sMin : null;   // ft from the left end
-    description = spotText(row, floorAtHeight(row, surfacePoint.z), compassLabel(bearing), bearing,
-                           fromLeft, spot.wall ? spot.wall.width * spot.wall.columns : null);
+    description = spotText(row, floorAtHeight(row, surfacePoint.z), compassLabel(bearing));
   } else {                                                         // future buildings have no floor plan
     description = `About ${feet(surfacePoint.z - row.box[2])} above the building's base, ` +
-                  `wall facing ${compassLabel(bearing)} (${Math.round(bearing)}°)`;
+                  `wall facing ${compassLabel(bearing)}`;
   }
   spot.description = description;
 
   // Buildings with apartment positions (data/buildings/): which apartment is this, and what doesn't match.
   spot.unitLines = [];
+  spot.unit = null;
   if (row.unitsData && hasFloors(row)) {
     const floor = floorAtHeight(row, surfacePoint.z);
-    spot.unitLines = unitLines(row.unitsData, unitAt(row.unitsData, surfacePoint, bearing, floor), floor);
+    const found = unitAt(row.unitsData, surfacePoint, bearing, floor);
+    spot.unit = found?.unit || null;
+    spot.unitLines = unitLines(row.unitsData, found, floor);
   }
 
   const marker = new THREE.Mesh(new THREE.SphereGeometry(4, 16, 12), new THREE.MeshBasicMaterial({ color: STYLE.spotColor }));
@@ -460,15 +715,23 @@ function setSpotFrom({ layer, buildingNumber, row, surfacePoint, normal, saved =
   marker.userData.isMarker = true;
   spotOverlay.add(marker);
 
+  showSpotText();
+  for (const id of ["view-result", "sun-result"]) $(id).replaceChildren();
+  $("spot").style.display = "block";
+  return description;
+}
+
+// The top of the spot panel: its name (★ if saved), the words for where it is, its note, its apartment.
+function showSpotText() {
+  if (!spot) return;
+  const { row, saved, description } = spot;
   $("spot-text").replaceChildren(
     el("div", {}, el("b", {}, saved ? `★ ${saved.label}` : nameOf(row))),
     saved ? el("div", {}, nameOf(row)) : "",
     el("div", {}, description),
+    saved?.note ? el("div", { className: "note" }, `Note: ${saved.note}`) : "",
     ...spot.unitLines.map(lineElement),
     ...(spot.unitLines.length ? websiteLinkElements(row.unitsData) : []));
-  for (const id of ["view-result", "sun-result", "wall-result"]) $(id).replaceChildren();
-  $("spot").style.display = "block";
-  return description;
 }
 
 $("spot-close").onclick = clearSpot;
@@ -476,12 +739,10 @@ $("spot-close").onclick = clearSpot;
 // --- 9.1 view check
 
 $("view-button").onclick = () => {
-  if (!spot) return;
+  if (!spot || stillLoading()) return;
   clearSpotDrawings();
-  const started = performance.now();
   const fan = viewCheck(world, spot);
-  const milliseconds = performance.now() - started;
-  spotOverlay.add(rayLines(spot.point, fan));
+  spotOverlay.add(coloredLines(spot.point, fan.map((ray) => ({ end: ray.end, color: OUTCOME_COLORS[ray.outcome] }))));
 
   const counts = { blocked: 0, open: 0, unknown: 0 };
   const blockers = new Map();                                      // row -> { rays, nearest, from, to }
@@ -495,32 +756,161 @@ $("view-button").onclick = () => {
     entry.to = ray.bearing;
     blockers.set(row, entry);
   }
-  for (const row of blockers.keys()) marked.set(row, STYLE.blockerColor);
-  for (const layer of new Set([...blockers.keys()].map((row) => row.layerRef))) recolor(layer);
-
+  // No building is colored orange until one is clicked in the list (then only that one, see showBlocker).
+  blockerShown = null;
   const sorted = [...blockers.entries()].sort((a, b) => b[1].rays - a[1].rays);
+  const list = sorted.length ? el("details", { className: "fold-small" },
+    el("summary", { className: "small" }, swatch(STYLE.blockerColor), `Blocking buildings (${sorted.length})`),
+    el("ul", { className: "list" }, ...sorted.map(([row]) => {
+      const button = el("button", {}, nameOf(row));
+      button.onclick = () => showBlocker(row);
+      return el("li", {}, button);
+    }))) : "";
+  if (list) list.addEventListener("toggle", () => { if (!list.open) showBlocker(null); });   // closed: no orange
   $("view-result").replaceChildren(
-    el("div", { className: "small" }, `${fan.length} rays in ${Math.round(milliseconds)} ms: `,
-      swatch(OUTCOME_COLORS.blocked), `${counts.blocked} blocked  `,
-      swatch(OUTCOME_COLORS.open), `${counts.open} open  `,
-      swatch(OUTCOME_COLORS.unknown), `${counts.unknown} unknown (beyond our data)`),
-    el("div", { className: "small" }, swatch(STYLE.blockerColor), "Blocking buildings (click to go there):"),
-    el("ul", { className: "list" }, ...sorted.map(([row, b]) =>
-      rowButton(row, `${nameOf(row)}: ${b.rays * 2}° of the view (${Math.round(b.from)}°-${Math.round(b.to)}°), ` +
-                     `${feet(b.nearest)} away, ${row.height_ft == null ? "?" : Math.round(row.height_ft)} ft tall`))));
-  flyTo(spotView(spot, "fan"));
+    // One line each: blocked, open, unknown.
+    ...["blocked", "open", "unknown"].map((outcome) =>
+      el("div", { className: "small" }, swatch(OUTCOME_COLORS[outcome]), `${counts[outcome]} ${outcome}`)),
+    // The blocking buildings, biggest blocker first: closed until its heading is clicked; names only.
+    list);
+  flyTo(spotView(spot, "fan", fan));
 };
 
 // --- 9.2 sun
 
-const sunLine = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: "#c77700", depthTest: false }));
+// The hovered time's sun ray: a thin rod, not a 1-pixel line (that was too thin to see), drawn on top of
+// everything. Its thickness follows the camera distance so it stays a few pixels wide.
+const sunLine = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 8),
+                               new THREE.MeshBasicMaterial({ color: "#c77700", depthTest: false, transparent: true }));
+sunLine.renderOrder = 10;
 let sunTimeline = null;
+const SUN_RAY_FT = 800;          // a drawn sun ray that reaches the spot is this long (toward the sun)
+
+// Rays from start to each { end, color } as thin rods (browsers draw WebGL lines 1 pixel wide whatever width
+// is asked, too thin to see), a bit darker than their legend color, drawn on top of everything. The thickness
+// follows the typical ray length, so the fan the camera then frames shows them a few pixels wide.
+const RAY_DARKEN = 0.75;
+// Rods keep the same width ON SCREEN as the camera zooms (a fixed width in feet looked huge up close): before
+// every frame, fitWidth sets their radius to this many pixels across at the spot's distance from the camera.
+const RAY_WIDTH_PX = 2;
+const rodRadius = (anchor, px) => Math.max(0.03, (px / 2) * worldPerPixel(camera.position.distanceTo(anchor)));
+
+function coloredLines(start, rays) {
+  const mesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 6),
+    new THREE.MeshBasicMaterial({ depthTest: false, transparent: true }), rays.length);
+  const matrix = new THREE.Matrix4(), up = new THREE.Vector3(0, 1, 0), size = new THREE.Vector3();
+  const parts = rays.map((ray, i) => {
+    mesh.setColorAt(i, new THREE.Color(ray.color).multiplyScalar(RAY_DARKEN));
+    return { middle: start.clone().lerp(ray.end, 0.5), length: Math.max(1, ray.end.distanceTo(start)),
+             turn: new THREE.Quaternion().setFromUnitVectors(up, ray.end.clone().sub(start).normalize()) };
+  });
+  mesh.userData.fitWidth = () => {
+    const radius = rodRadius(start, RAY_WIDTH_PX);
+    parts.forEach((part, i) => mesh.setMatrixAt(i, matrix.compose(part.middle, part.turn, size.set(radius, part.length, radius))));
+    mesh.instanceMatrix.needsUpdate = true;
+  };
+  mesh.userData.fitWidth();
+  mesh.frustumCulled = false;                                      // (its bounds aren't updated with the widths)
+  mesh.renderOrder = 5;
+  return mesh;
+}
+
+// A rod from a to b, drawn on top, px pixels wide on screen at a (kept so as the camera moves).
+function rod(a, b, color, px = RAY_WIDTH_PX) {
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 8),
+                              new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true }));
+  const radius = rodRadius(a, px);
+  mesh.userData.fitWidth = () => { const r = rodRadius(a, px); mesh.scale.x = mesh.scale.z = r; };
+  mesh.position.copy(a).lerp(b, 0.5);
+  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+  mesh.scale.set(radius, Math.max(1, a.distanceTo(b)), radius);
+  mesh.renderOrder = 10;
+  return mesh;
+}
+
+// "Blocking buildings" list click: only that building turns orange (the spot's building stays selected, in
+// yellow), and the camera moves to see both. null = no orange building (the list was closed).
+let blockerShown = null;
+function showBlocker(row) {
+  if (blockerShown) {
+    marked.delete(blockerShown);
+    recolor(blockerShown.layerRef);
+  }
+  blockerShown = row;
+  if (!row) { render(); return; }
+  marked.set(row, STYLE.blockerColor);
+  recolor(row.layerRef);
+  if (spot) {
+    const [xMin, yMin, zMin, xMax, yMax, zMax] = row.box;
+    const center = new THREE.Vector3((xMin + xMax) / 2, (yMin + yMax) / 2, (zMin + zMax) / 2);
+    const middle = spot.point.clone().lerp(center, 0.5);
+    const apart = Math.max(spot.point.distanceTo(center) + Math.max(xMax - xMin, yMax - yMin), 100);
+    const out = new THREE.Vector3(spot.normal.x, spot.normal.y, 0).normalize();
+    const distance = Math.max(fitDistance(apart, apart), 400);
+    const down = THREE.MathUtils.degToRad(50);
+    const position = middle.clone().addScaledVector(out, -distance * Math.cos(down));   // from behind the spot
+    position.z += distance * Math.sin(down);
+    flyTo({ position: position.toArray(), target: middle.toArray() });
+  }
+  render();
+}
+
+// "Shaded by" list click: only that building turns (light) purple, a thin line from the spot to where the sun's
+// ray hits it (the middle of its shade period), and the camera from the side so both are in view.
+// row = null (the list was closed): no purple building, no line.
+let shadeLink = null, shaderShown = null;
+function showShadeLink(row, text) {
+  if (shadeLink) { spotOverlay.remove(shadeLink); shadeLink.geometry.dispose(); shadeLink = null; }
+  if (shaderShown) { marked.delete(shaderShown); recolor(shaderShown.layerRef); }
+  shaderShown = null;
+  if (!row || !spot || !sunTimeline) { render(); return; }
+  const blocked = sunTimeline.filter((step) => step.state === "shade" && step.hit.layer.rows[step.hit.buildingNumber] === row);
+  if (!blocked.length) return;
+  const hitPoint = blocked[Math.floor(blocked.length / 2)].hit.point.clone();
+  shaderShown = row;
+  marked.set(row, STYLE.shadeColor);
+  recolor(row.layerRef);
+  const middle = spot.point.clone().lerp(hitPoint, 0.5);
+  const apart = Math.max(spot.point.distanceTo(hitPoint), 50);
+  const across = new THREE.Vector3(-(hitPoint.y - spot.point.y), hitPoint.x - spot.point.x, 0).normalize();
+  if (across.lengthSq() < 0.5) across.set(1, 0, 0);
+  if (across.dot(spot.normal) < 0) across.negate();               // the side the spot's wall faces
+  const distance = Math.max(fitDistance(apart * 0.6, apart * 1.4), 300);
+  const down = THREE.MathUtils.degToRad(35);
+  const position = middle.clone().addScaledVector(across, distance * Math.cos(down));
+  position.z += distance * Math.sin(down);
+  flyTo({ position: position.toArray(), target: middle.toArray() });
+  // Thin: sized for where the camera is going (about 2 pixels there), not where it is now.
+  shadeLink = rod(spot.point, hitPoint, STYLE.shadeColor, 2.5);   // a little wider than the rays
+  spotOverlay.add(shadeLink);
+  render();
+}
+
+// The "Shaded by" list: closed at first; a click shows that building and its line; closing it removes them.
+function shadedByList(shaders) {
+  const list = el("details", { className: "fold-small" },
+    el("summary", { className: "small" }, swatch(STYLE.shadeColor), `Shaded by (${shaders.size})`),
+    el("ul", { className: "list" }, ...[...shaders.entries()].map(([row, [first, last, steps]]) => {
+      const text = `${nameOf(row)}: ${clockText(first)}-${clockText(last + 10)}, ${(steps / 6).toFixed(1)} h`;
+      const button = el("button", {}, text);
+      button.onclick = () => showShadeLink(row, text);
+      return el("li", {}, button);
+    })));
+  list.addEventListener("toggle", () => { if (!list.open) showShadeLink(null); });
+  return list;
+}
 
 function showSunRay(step) {                                         // the ray of one time step, from the spot
   if (!spot) return;
   const direction = rayDirection(step.azimuth, Math.max(step.elevation, 0));
   const end = step.hit ? step.hit.point : spot.point.clone().addScaledVector(direction, 1500);
-  sunLine.geometry.setFromPoints([spot.point, end]);
+  const length = Math.max(1, end.distanceTo(spot.point));
+  const anchor = spot.point.clone();
+  sunLine.position.copy(spot.point).lerp(end, 0.5);
+  sunLine.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), end.clone().sub(spot.point).normalize());
+  sunLine.scale.set(1, length, 1);
+  sunLine.userData.fitWidth = () => { sunLine.scale.x = sunLine.scale.z = rodRadius(anchor, RAY_WIDTH_PX + 1); };
+  sunLine.userData.fitWidth();
   sunLine.material.color.set(STATE_COLORS[step.state]);
   if (!sunLine.parent) spotOverlay.add(sunLine);
   render();
@@ -536,11 +926,13 @@ for (const button of document.querySelectorAll("[data-day]")) {
 }
 
 $("sun-button").onclick = () => {
-  if (!spot) return;
+  if (!spot || stillLoading()) return;
   clearSpotDrawings();
   const day = $("sun-date").value;
   if (!day) return;
-  sunTimeline = exposure(world, spot, sunSteps(day));
+  // "sun?" (sunlight from outside the mapped area) is shown and counted as plain sun.
+  sunTimeline = exposure(world, spot, sunSteps(day))
+    .map((step) => (step.state === "sun?" ? { ...step, state: "sun" } : step));
   const total = hours(sunTimeline);
   const [sunrise, sunset] = sunriseSunset(day);
 
@@ -548,8 +940,7 @@ $("sun-button").onclick = () => {
     const slice = el("div", { style: `background:${STATE_COLORS[step.state]}` });
     slice.onmouseenter = () => {
       const by = step.hit ? ` by ${nameOf(step.hit.layer.rows[step.hit.buildingNumber])}` : "";
-      $("timeline-hover").textContent = `${clockText(step.minutes)}  ${step.state}${by}  (sun at ${Math.round(step.azimuth)}°, ` +
-        `${step.elevation.toFixed(1)}° high)`;
+      $("timeline-hover").textContent = `${clockText(step.minutes)} ${step.state}${by}`;
       showSunRay(step);
     };
     return slice;
@@ -566,49 +957,32 @@ $("sun-button").onclick = () => {
     entry[2] += 1;
     shaders.set(row, entry);
   }
-  for (const row of shaders.keys()) marked.set(row, STYLE.shadeColor);
-  for (const layer of new Set([...shaders.keys()].map((row) => row.layerRef))) recolor(layer);
+  shadeLink = null; shaderShown = null;                            // (cleared with the drawings above)
 
   $("sun-result").replaceChildren(
-    el("div", { className: "small" }, `${day}: sunrise ${sunrise}, sunset ${sunset} (Boston time)`),
+    el("div", { className: "small" }, day),
+    el("div", { className: "small" }, `Sunrise ${sunrise}`),
+    el("div", { className: "small" }, `Sunset ${sunset}`),
     bar, marks,
     el("div", { id: "timeline-hover", className: "small" }, "Move the mouse over the bar to see each time and its sun ray."),
-    el("div", { className: "small" }, ...Object.entries(STATE_COLORS).map(([state, color]) =>
-      el("span", { style: "margin-right:8px" }, swatch(color), `${state} ${total[state].toFixed(1)} h`))),
-    shaders.size ? el("div", { className: "small", style: "margin-top:4px" }, swatch(STYLE.shadeColor), "Shaded by:") : "",
-    shaders.size ? el("ul", { className: "list" }, ...[...shaders.entries()].map(([row, [first, last, steps]]) =>
-      rowButton(row, `${nameOf(row)}: ${clockText(first)}-${clockText(last + 10)}, ${(steps / 6).toFixed(1)} h`))) : "");
-  render();
-};
+    // The day's totals, one per line: no "sun?" (counted as sun), and nothing that is 0 h (shown to 1 decimal).
+    ...Object.entries(STATE_COLORS)
+      .filter(([state]) => state !== "sun?" && total[state] >= 0.05).map(([state, color]) =>
+      el("div", { className: "small" }, swatch(color), `${state} ${total[state].toFixed(1)} h`)),
+    // The shading buildings: closed until its heading is clicked.
+    shaders.size ? shadedByList(shaders) : "");
 
-// --- 9.2.4 whole wall
-
-$("wall-button").onclick = async () => {
-  if (!spot) return;
-  clearSpotDrawings();
-  const result = $("wall-result");
-  const wall = spot.wall;
-  if (!wall || wall.cells.length === 0) { result.textContent = "Couldn't find this wall's outline."; return; }
-  const day = $("sun-date").value;
-  const button = $("wall-button");
-  button.disabled = true;
-  const started = performance.now();
-  await wallSunHours(world, spot, wall, sunSteps(day, 20), (done, total) => {
-    result.textContent = `Computing ${done} of ${total} cells…`;
+  // Like Show the view: the day's sun rays drawn from the spot (every 10 minutes while the sun is on this side
+  // of the wall), orange where sun reaches the spot, blue-grey where a building blocks it, and the camera from
+  // behind and above, looking out over them.
+  const dayRays = sunTimeline.filter((step) => step.elevation > 0 && step.state !== "behind wall").map((step) => {
+    const direction = rayDirection(step.azimuth, step.elevation);
+    const end = step.hit ? step.hit.point.clone() : spot.point.clone().addScaledVector(direction, SUN_RAY_FT);
+    return { end, distance: end.distanceTo(spot.point), color: STATE_COLORS[step.state] };
   });
-  button.disabled = false;
-  const values = wall.cells.map((cell) => cell.sunHours);
-  const most = Math.max(...values), least = Math.min(...values);
-  spotOverlay.add(wallMesh(wall, most));
-  result.replaceChildren(
-    el("div", { className: "small" }, `${wall.cells.length} cells (${wall.columns} columns × ` +
-      `${wall.byFloors ? `${countText(spot.row)} floors` : `${wall.rows} rows of ~12 ft`}) ` +
-      `in ${((performance.now() - started) / 1000).toFixed(1)} s, on ${day}.`),
-    el("div", { className: "gradient", style: `background:${HOURS_GRADIENT}` }),
-    el("div", { className: "small", style: "display:flex;justify-content:space-between" },
-      el("span", {}, "0 h"), el("span", {}, `hours of direct sun`), el("span", {}, `${most.toFixed(1)} h`)),
-    el("div", { className: "small" }, `Least ${least.toFixed(1)} h, most ${most.toFixed(1)} h.`));
-  flyTo(spotView(spot, "wall"));
+  if (dayRays.length) spotOverlay.add(coloredLines(spot.point, dayRays));
+  flyTo(spotView(spot, "fan", dayRays.length ? dayRays : null));
+  render();
 };
 
 // ------------------------------------------------------------------ Notebook 8: labels, controls, saved places
@@ -616,7 +990,7 @@ $("wall-button").onclick = async () => {
 // What's drawn on top of the city: the notebook's DISPLAY (Step 6.4), changed by the controls (Step 8).
 const DISPLAY = { saved: true, streetNames: true, majorOnly: true, minStreetLengthFt: 300, tallest: 0 };
 const LABEL_SETTINGS = {
-  streetAboveFt: 15,          // street names float 15 ft above the ground (as streets.add_street_labels)
+  streetAboveFt: 3,           // street names sit just above the street (the notebook's 15 ft looked like floating)
   streetMaxDistanceFt: 9000,  // web only: farther street names are hidden, or the overview is a wall of text
   tallestAboveFt: 30,         // tallest building names 30 ft above the roof (as the notebook)
   savedAboveFt: 8,            // a saved spot's label 8 ft above its ball (as annotations.add_annotation_markers)
@@ -642,10 +1016,59 @@ function makeLabel(text, className, position, style = "") {
 
 function loadStreets(data) {
   const at = Object.fromEntries(data.columns.map((column, i) => [column, i]));
-  streetLabels = data.rows.map((r) => ({
-    roadClass: r[at.road_class], lengthFt: r[at.length_ft], behind: false,
-    object: makeLabel(r[at.name], "street-label", new THREE.Vector3(r[at.x], r[at.y], r[at.ground_ft] + LABEL_SETTINGS.streetAboveFt)),
-  }));
+  streetLabels = data.rows.map((r) => {
+    // The renderer moves the outer box every frame (it owns its CSS transform), so the turn goes on an inner box.
+    const text = el("div", { className: "label street-label" }, r[at.name]);
+    const object = new CSS2DObject(el("div", {}, text));
+    object.position.set(r[at.x], r[at.y], r[at.ground_ft] + LABEL_SETTINGS.streetAboveFt);
+    scene.add(object);
+    const angle = at.angle_deg === undefined ? null : THREE.MathUtils.degToRad(r[at.angle_deg]);  // older exports: none
+    return { roadClass: r[at.road_class], lengthFt: r[at.length_ft], behind: false, object, text, turn: 0,
+             direction: angle === null ? null : new THREE.Vector3(Math.cos(angle), Math.sin(angle), 0) };
+  });
+}
+
+// The few buildings with neither a name nor a parcel address (no parcel at all): "Building near Beacon St", from
+// the nearest street name point. Searchable by it too.
+function nameByNearestStreet(rows) {
+  if (!streetLabels.length) return;
+  for (const row of rows) {
+    if (row.name || !row.box) continue;
+    const x = (row.box[0] + row.box[3]) / 2, y = (row.box[1] + row.box[4]) / 2;
+    let best = null, bestSq = Infinity;
+    for (const label of streetLabels) {
+      const p = label.object.position, d = (p.x - x) ** 2 + (p.y - y) ** 2;
+      if (d < bestSq) { bestSq = d; best = label; }
+    }
+    if (!best) continue;
+    row.name = `${row.struct_type || "Building"} near ${best.text.textContent}`;
+    row.searchName = clean(row.name);
+  }
+}
+
+// Every frame: turn each shown street label to match its street as it looks on screen right now. Two points
+// along the street are projected onto the screen and the label follows the line between them, flipped when
+// needed so it never reads upside down.
+const STREET_TURN_SPAN_FT = 20;   // how far either side of the label the street's direction is measured on screen
+const streetEnds = [new THREE.Vector3(), new THREE.Vector3()];
+function turnStreetLabels() {
+  const halfWidth = window.innerWidth / 2, halfHeight = window.innerHeight / 2;
+  for (const label of streetLabels) {
+    if (!label.object.visible || !label.direction) continue;
+    const [a, b] = streetEnds;
+    a.copy(label.object.position).addScaledVector(label.direction, -STREET_TURN_SPAN_FT).project(camera);
+    b.copy(label.object.position).addScaledVector(label.direction, STREET_TURN_SPAN_FT).project(camera);
+    const dx = (b.x - a.x) * halfWidth, dy = -(b.y - a.y) * halfHeight;   // screen pixels, y pointing down
+    if (Math.hypot(dx, dy) < 2) continue;                       // the street points at the camera: keep the last turn
+    let degrees = Math.atan2(dy, dx) * 180 / Math.PI;
+    if (degrees > 90) degrees -= 180;                           // keep the text upright: between -90 and 90
+    if (degrees <= -90) degrees += 180;
+    degrees = Math.round(degrees);
+    if (degrees !== label.turn) {
+      label.turn = degrees;
+      label.text.style.transform = `rotate(${degrees}deg)`;
+    }
+  }
 }
 
 // The labels the controls ask for (like streets.choose_labels): road class and minimum length.
@@ -664,6 +1087,7 @@ function updateLabelVisibility() {
 // stops, one ray from the camera to each nearby wanted label; if it meets a building first, the label is hidden.
 let hiddenCheckTimer = null;
 let lastHiddenCheck = "";
+const STREET_MIN_LOOK_DOWN_DEG = 10;   // street names hide when the camera is lower than this above the street
 function scheduleHiddenCheck() {
   clearTimeout(hiddenCheckTimer);
   hiddenCheckTimer = setTimeout(checkHiddenLabels, 150);
@@ -673,22 +1097,71 @@ function checkHiddenLabels() {
   if (key === lastHiddenCheck || !world.area) return;              // nothing moved or changed since the last check
   lastHiddenCheck = key;
   const maxSq = LABEL_SETTINGS.streetMaxDistanceFt ** 2;
-  const direction = new THREE.Vector3();
-  let shown = 0, wanted = 0;
+  const direction = new THREE.Vector3(), point = new THREE.Vector3();
+  // Can the camera see this point of the street (nothing in between)?
+  const visible = (target) => {
+    const distance = target.distanceTo(camera.position);
+    direction.subVectors(target, camera.position).divideScalar(distance);
+    return firstHit(world, camera.position, direction, distance - 5) === null;
+  };
   for (const label of streetLabels) {
     if (!streetWanted(label)) continue;
-    wanted += 1;
-    const distanceSq = label.object.position.distanceToSquared(camera.position);
-    if (distanceSq >= maxSq) continue;
-    const distance = Math.sqrt(distanceSq);
-    direction.subVectors(label.object.position, camera.position).divideScalar(distance);
-    label.behind = firstHit(world, camera.position, direction, distance - 5) !== null;
-    if (!label.behind) shown += 1;
+    const position = label.object.position;
+    if (position.distanceToSquared(camera.position) >= maxSq) continue;
+    // A name shows only where its street itself can be seen: the street surface (3 ft up, not the label 15 ft
+    // up) at the label and 25 ft either way along the street, at least 2 of the 3. And not when the street is
+    // seen almost edge-on (camera less than STREET_MIN_LOOK_DOWN_DEG above it), as in the side view.
+    const ground = position.z - LABEL_SETTINGS.streetAboveFt + 3;
+    const horizontal = Math.hypot(camera.position.x - position.x, camera.position.y - position.y);
+    const lookDown = THREE.MathUtils.radToDeg(Math.atan2(camera.position.z - ground, horizontal));
+    if (lookDown < STREET_MIN_LOOK_DOWN_DEG) { label.behind = true; continue; }
+    // The street under the WHOLE name, not just its middle: 5 points along the street spanning the text's length
+    // on screen (a long name over a narrow gap between buildings is hidden). The middle and 4 of the 5 must show.
+    const halfFt = label.direction ? labelHalfLengthFt(label, ground) : 0;
+    const offsets = label.direction ? [0, -halfFt, halfFt, -halfFt / 2, halfFt / 2] : [0];
+    let seen = 0;
+    for (const [i, offset] of offsets.entries()) {
+      point.set(position.x, position.y, ground);
+      if (label.direction) point.addScaledVector(label.direction, offset);
+      if (visible(point)) seen += 1;
+      else if (i === 0) break;                                     // the middle is hidden: no need to look further
+    }
+    label.behind = seen < Math.min(4, offsets.length);
   }
-  $("labels-note").textContent = streetLabels.length === 0 ? "No street data exported."
-    : `${wanted.toLocaleString()} street labels chosen, ${shown.toLocaleString()} in sight now ` +
-      `(the rest are behind buildings or over ${(LABEL_SETTINGS.streetMaxDistanceFt / 5280).toFixed(1)} miles away).`;
+  hideRepeatedNames();
   render();
+}
+
+// Half the name's length on screen, in feet along its street (from how long 40 ft of the street looks there).
+const STREET_LABEL_PX_PER_CHAR = 7;
+function labelHalfLengthFt(label, ground) {
+  const [a, b] = streetEnds;
+  const p = label.object.position;
+  a.set(p.x, p.y, ground).addScaledVector(label.direction, -20).project(camera);
+  b.set(p.x, p.y, ground).addScaledVector(label.direction, 20).project(camera);
+  const px = Math.hypot((b.x - a.x) * window.innerWidth / 2, (b.y - a.y) * window.innerHeight / 2);
+  const halfPx = label.text.textContent.length * STREET_LABEL_PX_PER_CHAR / 2;
+  return Math.min(halfPx * 40 / Math.max(px, 0.5), 400);
+}
+
+// The same street name twice close together on screen (two pieces of one street): only the longer piece's shows.
+const SAME_NAME_APART_PX = 250;
+function hideRepeatedNames() {
+  const maxSq = LABEL_SETTINGS.streetMaxDistanceFt ** 2;
+  const shown = streetLabels.filter((label) => streetWanted(label) && !label.behind
+                                              && label.object.position.distanceToSquared(camera.position) < maxSq)
+    .sort((a, b) => b.lengthFt - a.lengthFt);
+  const kept = new Map();                                          // name -> [screen points]
+  const p = new THREE.Vector3();
+  for (const label of shown) {
+    p.copy(label.object.position).project(camera);
+    const x = p.x * window.innerWidth / 2, y = p.y * window.innerHeight / 2;
+    const name = label.text.textContent;
+    const others = kept.get(name) || [];
+    if (others.some(([ox, oy]) => Math.hypot(ox - x, oy - y) < SAME_NAME_APART_PX)) { label.behind = true; continue; }
+    others.push([x, y]);
+    kept.set(name, others);
+  }
 }
 
 // --- tallest building names (Step 8)
@@ -742,25 +1215,47 @@ function saveButtons(row) {
   const building = savedBuilding(row);
   if (building) box.append(el("span", { className: "small" }, `★ Building saved as "${building.label}"`));
   else {
-    const button = el("button", {}, "☆ Save building");
-    button.onclick = () => saveBuilding(row);
+    const button = el("button", {}, "☆ Save the building");
+    button.onclick = () => saveBuilding(row, ...underButton(button));
     box.append(button);
   }
   if (spot && spot.row === row) {
     if (spot.saved) box.append(el("span", { className: "small" }, `★ Spot saved as "${spot.saved.label}"`));
     else {
-      const button = el("button", {}, "☆ Save this spot");
-      button.onclick = saveSpot;
+      const button = el("button", {}, "☆ Save the spot");
+      button.onclick = () => saveSpot(...underButton(button));
       box.append(button);
     }
   }
   return box;
 }
 
-function askLabel(suggestion) {
-  const text = window.prompt("Save it under this name:", suggestion);
-  return text === null ? null : text.trim() || suggestion;
+// The save form, in the click menu's place at (x, y): the name to save it under and, below it, notes
+// (optional: left empty, it's saved without a note). onSave(label, note) gets note = "" when left empty.
+function askSave(x, y, what, suggestion, onSave) {
+  const name = el("input", { type: "text", value: suggestion, placeholder: suggestion });
+  const area = el("textarea", { rows: 3, placeholder: what === "spot"
+    ? "Notes (optional), e.g. bedroom window, sun until 2 pm" : "Notes (optional), e.g. visited Sunday, nice lobby" });
+  const save = el("button", { className: "primary" }, "Save");
+  const cancel = el("button", {}, "Cancel");
+  save.onclick = () => { hideMenu(); onSave(name.value.trim() || suggestion, area.value.trim()); };
+  cancel.onclick = hideMenu;
+  name.addEventListener("keydown", (event) => { if (event.key === "Enter") save.click(); });
+  area.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) save.click();
+  });
+  menu.replaceChildren(
+    el("div", { className: "menu-title" }, what === "spot" ? "Save the spot under this name" : "Save the building under this name"),
+    name, area,
+    el("div", { className: "row" }, save, cancel),
+    el("div", { className: "small" }, "Notes can be left empty. Cmd/Ctrl+Enter saves."));
+  placeMenu(x, y);
+  name.focus();
+  name.select();
 }
+
+// Where to open the save form for a button in the panels: just under it.
+const underButton = (button) => { const r = button.getBoundingClientRect(); return [r.left, r.bottom]; };
 
 function addSaved(place) {
   savedPlaces.push(place);
@@ -770,36 +1265,80 @@ function addSaved(place) {
   return true;
 }
 
-function saveBuilding(row) {
-  const label = askLabel(nameOf(row));
-  if (label === null) return;
-  addSaved({ id: newId(), kind: "building", key: savedKey(row), label, created: nowText() });
+function saveBuilding(row, x, y) {
+  askSave(x, y, "building", nameOf(row), (label, note) => {
+    if (savedBuilding(row)) return;                                // saved meanwhile (another way)
+    addSaved({ id: newId(), kind: "building", key: savedKey(row), label, created: nowText(), ...(note && { note }) });
+  });
 }
 
-function saveSpot() {
+function spotPlace(label) {
+  return { id: newId(), kind: "spot", key: savedKey(spot.row), label, created: nowText(),
+           point: spot.surfacePoint.toArray().map((v) => Math.round(v * 100) / 100),
+           bearing: Math.round(spot.bearing * 100) / 100, description: spot.description };
+}
+
+function saveSpot(x, y) {
   if (!spot) return;
-  const label = askLabel(nameOf(spot.row));
-  if (label === null) return;
-  const place = { id: newId(), kind: "spot", key: savedKey(spot.row), label, created: nowText(),
-                  point: spot.surfacePoint.toArray().map((v) => Math.round(v * 100) / 100),
-                  bearing: Math.round(spot.bearing * 100) / 100, description: spot.description };
-  spot.saved = place;
-  if (!addSaved(place)) spot.saved = null;
+  const asked = spot;                                              // the spot the form was opened for
+  askSave(x, y, "spot", nameOf(spot.row), (label, note) => {
+    if (spot !== asked || spot.saved) return;                      // the spot changed while the form was open
+    const place = { ...spotPlace(label), ...(note && { note }) };
+    spot.saved = place;
+    if (!addSaved(place)) spot.saved = null;
+    showSpotText();
+  });
 }
 
-function renameSaved(place) {
-  const text = window.prompt("New name:", place.label);
-  if (text === null || !text.trim()) return;
-  place.label = text.trim();
-  writeSaved();
-  savedChanged();
+// The note of the spot (menu: "Add notes about the spot"). An unsaved spot is saved with it, under the
+// building's name (rename it in the Saved list). An empty note removes the note, not the spot.
+function saveNote(text) {
+  if (!spot) return;
+  if (!spot.saved) {
+    if (!text) return;
+    const place = { ...spotPlace(nameOf(spot.row)), note: text };
+    spot.saved = place;
+    if (!addSaved(place)) { spot.saved = null; return; }
+  } else {
+    if (text) spot.saved.note = text;
+    else delete spot.saved.note;
+    if (!writeSaved()) return;
+    savedChanged();
+    say(text ? "Note saved" : "Note removed");
+  }
+  showSpotText();
+  showInfo(spot.row, savedLines(spot.saved));
+}
+
+// The note of a building (menu: "Add notes about the building"). An unsaved building is saved with it, under its
+// name. An empty note removes the note, not the building.
+function saveBuildingNote(row, text) {
+  let place = savedBuilding(row);
+  if (!place) {
+    if (!text) return;
+    place = { id: newId(), kind: "building", key: savedKey(row), label: nameOf(row), created: nowText(), note: text };
+    if (!addSaved(place)) return;
+  } else {
+    if (text) place.note = text;
+    else delete place.note;
+    if (!writeSaved()) return;
+    savedChanged();
+    say(text ? "Note saved" : "Note removed");
+  }
+  showInfo(row, savedLines(place));
+}
+
+// The info box lines for a saved place. A saved spot's words ("Floor 5 of 7 (estimated), south-facing") are
+// in the panel on the right, so they are not repeated here.
+function savedLines(place) {
+  return [`★ ${place.label}`, place.note && `Note: ${place.note}`, `Saved ${place.created}`].filter(Boolean);
 }
 
 function removeSaved(place) {
   if (!window.confirm(`Remove "${place.label}" from Saved?`)) return;
   savedPlaces = savedPlaces.filter((p) => p !== place);
   writeSaved();
-  if (spot && spot.saved === place) spot.saved = null;
+  if (spot && spot.saved === place) { spot.saved = null; showSpotText(); }
   savedChanged();
 }
 
@@ -808,6 +1347,79 @@ function savedChanged() {
   if (shownInfo.row) showInfo(shownInfo.row, shownInfo.extra);     // its Save buttons change
   render();
 }
+
+// --- Export to CSV: every saved building and spot, with its note, the building's main details and a Google Maps
+// link, as a file the browser downloads. Made here in the page: nothing is sent anywhere.
+//
+// Written as UTF-16 text with TABS between the columns (Excel's own "Unicode text"): a comma-separated file lands
+// in one column in Excel wherever the computer's region uses ";" as the list separator, and Excel reads this one
+// into columns in every region, with accents and symbols in notes intact. Numbers and Google Sheets read it too.
+const CSV_COLUMNS = ["Saved name", "Type", "Building", "Address", "Floors", "Height (ft)", "Land use",
+                     "Year built", "Spot", "Note", "Saved on", "Google Maps"];
+
+function csvCell(value) {
+  let text = value == null ? "" : String(value);
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;               // a spreadsheet would run it as a formula
+  return /[",\t\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+// A Google Maps search for the building's street address ("899 Congress Street, Boston, MA"): the address from
+// its names (as Copy address), else the property record's address (named buildings like "Boston University -
+// School of Law" keep it there). Only a building with no address at all gets a pin on its latitude, longitude
+// (from the data's google_link).
+function googleMapsUrl(row) {
+  const street = streetAddress(row) || (row.address && streetAddress({ name: row.address }));
+  if (street) return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${street}, Boston, MA`)}`;
+  const at = /@(-?\d+\.\d+),(-?\d+\.\d+)/.exec(row.google_link || "");
+  return at ? `https://www.google.com/maps/search/?api=1&query=${Number(at[1]).toFixed(6)},${Number(at[2]).toFixed(6)}` : null;
+}
+
+// The link cell: the plain web address. (A HYPERLINK formula shows as text when Excel opens this file, since it
+// reads the tab-separated text without running formulas.)
+const linkCell = (url) => csvCell(url || "");
+
+// UTF-16 little-endian with its byte-order mark (FF FE): JavaScript strings are UTF-16 already.
+function utf16le(text) {
+  const bytes = new Uint8Array(2 + text.length * 2);
+  bytes[0] = 0xff; bytes[1] = 0xfe;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    bytes[2 + i * 2] = code & 0xff;
+    bytes[3 + i * 2] = code >> 8;
+  }
+  return bytes;
+}
+
+function savedCsv() {
+  const lines = savedPlaces.map((place) => {
+    const row = rowsBySavedKey.get(place.key);
+    const floors = row && row.floor_count != null ? `${row.floor_source === "estimate" ? "~" : ""}${row.floor_count}` : "";
+    return [
+      place.label,
+      place.kind,
+      row ? nameOf(row) : "(not in the map's data any more)",
+      row ? streetAddress(row) : "",
+      floors,
+      row && row.height_ft != null ? Math.round(row.height_ft) : "",
+      row ? row.land_use : "",
+      row ? row.year_built : "",
+      place.kind === "spot" ? place.description : "",
+      place.note,
+      place.created,
+    ].map(csvCell).concat(linkCell(row && googleMapsUrl(row))).join("\t");
+  });
+  return [CSV_COLUMNS.join("\t"), ...lines].join("\r\n") + "\r\n";   // Excel expects CRLF line ends
+}
+
+function exportSaved() {
+  if (!savedPlaces.length) return;
+  const url = URL.createObjectURL(new Blob([utf16le(savedCsv())], { type: "text/csv;charset=utf-16le" }));
+  const day = new Date().toISOString().slice(0, 10);
+  el("a", { href: url, download: `boston3d-saved-${day}.csv` }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  say(`Exported ${savedPlaces.length} saved place${savedPlaces.length === 1 ? "" : "s"}`);
+}
+$("saved-export").onclick = exportSaved;
 
 // Where a saved spot is: its wall point and the wall's outward direction.
 function savedSpotGeometry(place) {
@@ -845,36 +1457,69 @@ function drawSaved() {
   $("saved-list").replaceChildren(...savedItems.map((item) => {
     const { place, row } = item;
     const what = place.kind === "spot" ? "spot" : "building";
-    const go = el("button", { className: "go", title: row ? `${place.label}: ${nameOf(row)} (${what}, saved ${place.created})`
+    const note = place.note ? `\nNote: ${place.note}` : "";
+    const go = el("button", { className: "go", title: row ? `${place.label}: ${nameOf(row)} (${what}, saved ${place.created})${note}`
                                                            : "This building isn't in the map's data any more" },
                   swatch(LABEL_SETTINGS.savedColor), `${place.label} `, el("span", { className: "small" }, `(${what})`));
     go.disabled = !row;
     go.onclick = () => openSaved(item, true);
-    const rename = el("button", { className: "tool", title: "Rename" }, "✎");
-    rename.onclick = () => renameSaved(place);
+    // ✎ = notes (adding or editing; renaming isn't offered any more), × = remove.
+    const notes = el("button", { className: "tool", title: place.note ? `Edit notes: ${place.note}` : "Add notes" }, "✎");
     const remove = el("button", { className: "tool", title: "Remove from Saved" }, "×");
     remove.onclick = () => removeSaved(place);
-    return el("li", {}, go, rename, remove);
+    const li = el("li", {}, go, notes, remove);
+    notes.onclick = () => editSavedNote(place, li);
+    return li;
   }));
+  $("saved-count").textContent = savedPlaces.length ? `(${savedPlaces.length})` : "";
+  $("saved-export").disabled = savedPlaces.length === 0;
   $("saved-note").textContent = savedPlaces.length === 0
-    ? "Nothing saved yet: click a building, then ☆ Save building or ☆ Save this spot."
-    : "Kept in this browser only: other devices and other visitors don't see them.";
+    ? "Click a building to save and add notes." : "";
+}
+
+// The ✎ button in the Saved list: a small note editor right under that saved building or spot.
+// Saving it empty removes the note. Kept in this browser, like the saved places.
+function editSavedNote(place, li) {
+  const open = li.nextElementSibling;
+  if (open && open.classList.contains("note-editor")) { open.remove(); return; }   // second click closes it
+  const area = el("textarea", { rows: 3, placeholder: "e.g. ask about the corner unit, sun until 2 pm" });
+  area.value = place.note || "";
+  const save = el("button", { className: "primary" }, "Save note");
+  const cancel = el("button", {}, "Cancel");
+  const editor = el("li", { className: "note-editor" }, area, el("div", { className: "row" }, save, cancel));
+  save.onclick = () => {
+    const text = area.value.trim();
+    if (text) place.note = text; else delete place.note;
+    if (!writeSaved()) return;
+    if (spot && spot.saved === place) showSpotText();                // the Spot panel shows the note too
+    savedChanged();
+    if (shownInfo.row && savedKey(shownInfo.row) === place.key) select(shownInfo.row, savedLines(place));
+    say(text ? "Note saved" : "Note removed");
+  };
+  cancel.onclick = () => editor.remove();
+  area.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) save.click();
+    if (event.key === "Escape") editor.remove();
+  });
+  li.after(editor);
+  area.focus();
 }
 
 // Open a saved place: a building is shown and highlighted; a spot also opens the spot tools exactly there.
 function openSaved(item, fly) {
   const { place, row } = item;
   if (!row) return;
+  if (place.kind === "spot" && !row.layerRef) { say(`${place.label}: its tile is still loading.`); return; }
   if (place.kind === "spot") {
     const { normal, surfacePoint } = savedSpotGeometry(place);
     setSpotFrom({ layer: row.layerRef, buildingNumber: row.index, row, saved: place, normal, surfacePoint });
-    select(row, [`★ ${place.label}`, place.description, `Saved ${place.created}`]);
+    select(row, savedLines(place));
     if (fly) flyTo(spotView(spot, "wall"));
   } else {
-    select(row, [`★ ${place.label}`, `Saved ${place.created}`]);
+    select(row, savedLines(place));
     if (fly) flyTo(buildingView(row));
   }
-  say(`Showing: ${place.label}`);
+  say(place.label);
 }
 
 // A click this close to a saved spot's ball opens it.
@@ -898,7 +1543,10 @@ function controlsChanged() {
   DISPLAY.minStreetLengthFt = Number($("length-slider").value);
   DISPLAY.tallest = Number($("tallest-slider").value);
   $("length-value").textContent = `${DISPLAY.minStreetLengthFt.toLocaleString()} ft`;
-  $("tallest-value").textContent = String(DISPLAY.tallest);
+  $("tallest-value").textContent = DISPLAY.tallest ? String(DISPLAY.tallest) : "off";
+  // The street options only matter while Street names is on.
+  $("street-options").classList.toggle("off", !DISPLAY.streetNames);
+  $("major-box").disabled = $("length-slider").disabled = !DISPLAY.streetNames;
   savedGroup.visible = DISPLAY.saved;
   for (const item of savedItems) if (item.label) item.label.visible = DISPLAY.saved;
   if (tallestLabels.length !== DISPLAY.tallest) updateTallestLabels();
@@ -910,28 +1558,203 @@ function controlsChanged() {
 for (const id of ["saved-box", "streets-box", "major-box", "length-slider", "tallest-slider"]) {
   $(id).addEventListener("input", controlsChanged);
 }
+// The Building details checkbox: drawn windows, wall colors and roof photos (facade.js) on or off.
+$("windows-box").addEventListener("input", () => { setFacadeOn($("windows-box").checked); render(); });
 
 // ------------------------------------------------------------------ clicking
 
+// Left click: pick the building (and the spot, on a wall). Right click: open the menu of the selected
+// building and spot, wherever you click (it changes nothing); with nothing selected, it picks first.
+// Middle click: toggleTilt. Drags are left to the controls.
 const raycaster = new THREE.Raycaster();
 let pointerDown = null;
-renderer.domElement.addEventListener("pointerdown", (event) => { pointerDown = [event.clientX, event.clientY]; });
+renderer.domElement.addEventListener("pointerdown", (event) => {
+  hideMenu();
+  pointerDown = { x: event.clientX, y: event.clientY, button: event.button };
+});
+renderer.domElement.addEventListener("mousedown", (event) => {   // no browser auto-scroll on a middle press
+  if (event.button === 1) event.preventDefault();
+});
+renderer.domElement.addEventListener("wheel", hideMenu, { passive: true });
 renderer.domElement.addEventListener("pointerup", (event) => {
-  if (!pointerDown) return;
-  const moved = Math.hypot(event.clientX - pointerDown[0], event.clientY - pointerDown[1]);
+  if (!pointerDown || event.button !== pointerDown.button) return;
+  const moved = Math.hypot(event.clientX - pointerDown.x, event.clientY - pointerDown.y);
   pointerDown = null;
   if (moved > 5) return;                                         // a drag (pan / rotate), not a click
+  if (event.button === 1) { toggleTilt(); return; }
+  if (event.button !== 0 && event.button !== 2) return;
+  const withMenu = event.button === 2;
+  if (withMenu && highlighted) {                                 // something is selected: just its menu, same spot
+    showMenu(event.clientX, event.clientY, highlighted);
+    return;
+  }
   const pointer = new THREE.Vector2((event.clientX / window.innerWidth) * 2 - 1, -(event.clientY / window.innerHeight) * 2 + 1);
   raycaster.setFromCamera(pointer, camera);
   const hit = pick(world, raycaster.ray);
   if (!hit || hit.terrain) { select(null); return; }             // the ground or the sky
   const near = nearestSaved(hit.point);                          // a saved ball: the click lands on the wall behind it
-  if (near) { openSaved(near, false); return; }
+  if (near) { openSaved(near, false); if (withMenu) showMenu(event.clientX, event.clientY, near.row); return; }
   const row = hit.layer.rows[hit.buildingNumber];
   const description = setSpot(hit, row);
-  select(row, description ? [description, ...(spot?.unitLines || []), "Spot set here: see the panel on the right."]
-                          : ["That's a roof or a ledge: click a wall to check its view and sun."]);
+  if (!description && spot && spot.row !== row) clearSpot();     // a roof: don't leave the spot on the last building
+  // The spot's words ("Floor 5 of 7 (estimated), south-facing") and apartment are in the panel on the right only.
+  select(row, description ? [] : ["That's a roof. Double-click to get to the nearest wall."]);
+  if (withMenu) showMenu(event.clientX, event.clientY, row);
 });
+
+// Double left click on a roof: the spot goes on the building's wall nearest to the click, just under the roof.
+// (On a wall, the two clicks already set the spot there.)
+renderer.domElement.addEventListener("dblclick", (event) => {
+  const pointer = new THREE.Vector2((event.clientX / window.innerWidth) * 2 - 1, -(event.clientY / window.innerHeight) * 2 + 1);
+  raycaster.setFromCamera(pointer, camera);
+  const hit = pick(world, raycaster.ray);
+  if (!hit || hit.terrain) return;
+  const row = hit.layer.rows[hit.buildingNumber];
+  if (spot && spot.row === row && spot.surfacePoint.distanceTo(hit.point) < 1) return;   // a wall: already set
+  const description = nearestWallSpot(hit, row);
+  if (!description) { say("Couldn't find a wall of this building near that point: click a wall instead."); return; }
+  select(row);
+  say(nameOf(row));                                                // just the building's address
+});
+
+// Rays from outside the building, every 5°, aimed level at the point just under the clicked roof spot. The
+// first wall of THIS building they meet (closest to the click) gets the spot. A neighbour in the way skips a ray.
+function nearestWallSpot(hit, row) {
+  const [xMin, yMin, , xMax, yMax] = row.box;
+  const reach = Math.hypot(xMax - xMin, yMax - yMin) + 50;
+  const under = new THREE.Vector3(hit.point.x, hit.point.y, hit.point.z - 4);
+  let best = null;
+  for (let bearing = 0; bearing < 360; bearing += 5) {
+    const out = rayDirection(bearing, 0);
+    const wallHit = pick(world, new THREE.Ray(under.clone().addScaledVector(out, reach), out.clone().negate()));
+    if (!wallHit || wallHit.terrain || wallHit.layer !== hit.layer || wallHit.buildingNumber !== hit.buildingNumber) continue;
+    const normal = wallHit.normal.clone().normalize();
+    if (normal.dot(out) < 0) normal.negate();                     // outward = toward where the ray came from
+    if (Math.abs(normal.z) >= VERTICAL_LIMIT) continue;
+    const distance = Math.hypot(wallHit.point.x - under.x, wallHit.point.y - under.y);
+    if (!best || distance < best.distance) best = { distance, wallHit, normal };
+  }
+  if (!best) return null;
+  best.normal.z = 0;
+  best.normal.normalize();
+  return setSpotFrom({ layer: hit.layer, buildingNumber: hit.buildingNumber, row,
+                       surfacePoint: best.wallHit.point.clone(), normal: best.normal });
+}
+renderer.domElement.addEventListener("contextmenu", (event) => event.preventDefault());   // not the browser's menu
+
+// --- the left-click menu
+
+const menu = $("click-menu");
+function hideMenu() { menu.style.display = "none"; }
+document.addEventListener("keydown", (event) => { if (event.key === "Escape") hideMenu(); });
+window.addEventListener("resize", hideMenu);
+
+function placeMenu(x, y) {                                       // at the mouse, but inside the window
+  menu.style.display = "block";
+  const { width, height } = menu.getBoundingClientRect();
+  menu.style.left = `${Math.max(8, Math.min(x + 4, window.innerWidth - width - 8))}px`;
+  menu.style.top = `${Math.max(8, Math.min(y + 4, window.innerHeight - height - 8))}px`;
+}
+
+function showMenu(x, y, row) {
+  const hasSpot = spot && spot.row === row;                       // false after a roof click
+  const building = savedBuilding(row);
+  const noSpot = "Click a wall (not a roof) to set a spot first";
+  const item = (text, action, { enabled = true, title = "", keepOpen = false } = {}) => {
+    const button = el("button", { title }, text);
+    button.disabled = !enabled;
+    button.onclick = () => { if (!keepOpen) hideMenu(); action(); };
+    return button;
+  };
+  menu.replaceChildren(
+    el("div", { className: "menu-title" }, nameOf(row)),
+    // Saved: the item shows ★ and removes it again (with a confirm).
+    item(building ? `★ Remove the building from Saved` : "☆ Save the building",
+         // Saving opens the name + notes form in the menu's place, so the menu isn't closed first.
+         () => (building ? (hideMenu(), removeSaved(building)) : saveBuilding(row, x, y)),
+         { title: building ? `Saved as "${building.label}"` : "", keepOpen: true }),
+    item(hasSpot && spot.saved ? `★ Remove the spot from Saved` : "☆ Save the spot",
+         () => (spot.saved ? (hideMenu(), removeSaved(spot.saved)) : saveSpot(x, y)),
+         { enabled: hasSpot, title: hasSpot ? (spot.saved ? `Saved as "${spot.saved.label}"` : "") : noSpot, keepOpen: true }),
+    item(building?.note ? "✎ Edit notes about the building" : "✎ Add notes about the building",
+         () => editNote(x, y, "building", row), { keepOpen: true }),
+    item(hasSpot && spot.saved?.note ? "✎ Edit notes about the spot" : "✎ Add notes about the spot",
+         () => editNote(x, y, "spot", row), { enabled: hasSpot, title: hasSpot ? "" : noSpot, keepOpen: true }),
+    el("hr"),
+    item("View from top", () => { flyTo(topView(row)); say(nameOf(row)); }),
+    item("View from front", () => {
+      flyTo(frontView(row));
+      say(nameOf(row));
+    }),
+    item("View from side", () => { flyTo(sideView(row)); say(nameOf(row)); }),
+    el("hr"),
+    item("Copy address", () => copyAddress(row)));
+  placeMenu(x, y);
+}
+
+// The note editor, in the menu's place. what = "spot" (the clicked spot) or "building" (row).
+function editNote(x, y, what, row) {
+  if (what === "spot" && !spot) return;
+  const place = what === "spot" ? spot.saved : savedBuilding(row);
+  const area = el("textarea", { rows: 4, placeholder: what === "spot"
+    ? "e.g. bedroom window, sun until 2 pm, ask about this unit" : "e.g. visited Sunday, nice lobby, ask about parking" });
+  area.value = place?.note || "";
+  const save = el("button", { className: "primary" }, "Save note");
+  const cancel = el("button", {}, "Cancel");
+  save.onclick = () => {
+    hideMenu();
+    if (what === "spot") saveNote(area.value.trim());
+    else saveBuildingNote(row, area.value.trim());
+  };
+  cancel.onclick = hideMenu;
+  area.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) save.click();
+  });
+  menu.replaceChildren(
+    el("div", { className: "menu-title" }, what === "spot" ? "Notes about this spot" : `Notes about ${nameOf(row)}`), area,
+    el("div", { className: "row" }, save, cancel),
+    el("div", { className: "small" }, place ? "Empty = remove the note. Cmd/Ctrl+Enter saves."
+                                            : `Saving a note also saves the ${what}. Cmd/Ctrl+Enter saves.`));
+  placeMenu(x, y);
+  area.focus();
+}
+
+// --- copy address
+
+// The city's building names are mostly addresses in capitals ("82 90 DARTMOUTH ST"): pick the first name
+// that starts with a number (a building's other names first, e.g. Ora's "899 Congress Street").
+function streetAddress(row) {
+  const names = [...(row.unitsData?.details?.also_known_as || []), row.catalogName, row.name];
+  let text = names.find((name) => /^\s*\d/.test(name || ""));
+  if (!text) return null;
+  // "680 - 696" or "82 90" -> "680-696", "82-90"; a range written high to low is turned around: "6 4" -> "4-6".
+  text = text.replace(/\s+/g, " ").trim().replace(/^(\d+)([A-Z]?)(?: ?- ?| )(\d+)([A-Z]?) /, (_, n1, s1, n2, s2) =>
+    (Number(n1) > Number(n2) ? `${n2}${s2}-${n1}${s1}` : `${n1}${s1}-${n2}${s2}`) + " ");
+  if (text === text.toUpperCase()) text = text.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
+  return text;
+}
+
+// "899 Congress Street, Apt 712, Boston, MA": the apartment only when the clicked spot is in a known one.
+// No floor.
+function addressText(row) {
+  const street = streetAddress(row);
+  if (!street) return null;
+  const parts = [street];
+  if (spot && spot.row === row && spot.unit) parts.push(`Apt ${spot.unit.unit}`);
+  parts.push("Boston, MA");
+  return parts.join(", ");
+}
+
+async function copyAddress(row) {
+  const text = addressText(row);
+  if (!text) { say(`The city data has no street address for "${nameOf(row)}".`); return; }
+  try {
+    await navigator.clipboard.writeText(text);
+    say(`Copied: ${text}`);
+  } catch {
+    window.prompt("Copy the address:", text);                    // clipboard blocked (e.g. not localhost / https)
+  }
+}
 
 // ------------------------------------------------------------------ drawing
 
@@ -947,12 +1770,19 @@ function frame(now) {
   if (flight) {
     const t = Math.min((now - flight.start) / 800, 1);
     const eased = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
-    camera.position.lerpVectors(flight.fromPosition, flight.toPosition, eased);
-    controls.target.lerpVectors(flight.fromTarget, flight.toTarget, eased);
+    if (flight.orbit) {                                          // toggleTilt: along an arc around the target
+      camera.position.copy(orbitPosition(flight, flight.fromTilt + (flight.toTilt - flight.fromTilt) * eased));
+      controls.target.copy(flight.target);
+    } else {
+      camera.position.lerpVectors(flight.fromPosition, flight.toPosition, eased);
+      controls.target.lerpVectors(flight.fromTarget, flight.toTarget, eased);
+    }
     if (t === 1) flight = null;
   }
   const moving = controls.update();
   updateLabelVisibility();
+  turnStreetLabels();
+  for (const child of spotOverlay.children) child.userData.fitWidth?.();   // rays: the same width on screen
   renderer.render(scene, camera);
   labelRenderer.render(scene, camera);
   if (flight || moving) render();
@@ -970,7 +1800,10 @@ window.addEventListener("resize", () => {
 
 // ------------------------------------------------------------------ loading
 
-function addLayer(kind, tile, header, arrays, rowsByKey) {
+// Roofs get the tile's aerial photo instead of the plain roof color. Not future buildings: the photo (2023)
+// shows what stands there now, not them.
+
+function addLayer(kind, tile, header, arrays, rowsByKey, photo = null) {
   const { mesh, colors, building } = makeBuildings(header, arrays);
   let rowCount = 0;
   for (let p = 0; p < building.length; p++) rowCount = Math.max(rowCount, building[p] + 1);
@@ -981,66 +1814,123 @@ function addLayer(kind, tile, header, arrays, rowsByKey) {
     row.layerRef = layer;
     layer.rows.push(row);
   }
+  const roofPhoto = kind === "current" ? photo : null;
+  useFacade(mesh, building, layer.rows, buildingMaterial, roofPhoto);   // drawn wall colors and windows (facade.js)
   mesh.visible = kind === "current" || $("future-box").checked;
   world.layers.push(layer);
   recolor(layer);
   scene.add(mesh);
 }
 
+// How many tiles download at the same time. All of them at once share the bandwidth and all finish near the
+// end; a few at a time lets the nearest ones finish first and appear while the rest are still coming.
+const TILE_DOWNLOADS_AT_ONCE = 3;
+
+// The tiles nearest the start view first (manifest "bounds"; older manifests without them keep their order).
+function nearestFirst(tiles) {
+  const [x, y] = STYLE.startView.target;
+  const distance = (tile) => {
+    if (!tile.bounds) return 0;
+    const [left, right, bottom, top] = tile.bounds;
+    return Math.hypot(Math.max(left - x, 0, x - right), Math.max(bottom - y, 0, y - top));
+  };
+  return [...tiles].sort((a, b) => distance(a) - distance(b));
+}
+
 async function main() {
   setView(STYLE.startView);
   render();
-  const loading = $("loading");
-  const [manifest, rows] = await Promise.all([
-    fetch("data/manifest.json").then((response) => response.json()),
-    readBuildingTable("data/buildings.json"),
-  ]);
-  const rowsByKey = new Map();
-  for (const row of rows) {
-    row.searchName = clean(row.name || "");
-    rowsByKey.set(`${row.layer}/${row.tile}/${row.index}`, row);
-  }
-  currentRows = rows.filter((row) => row.layer === "current");
-  updateLegend();
+  const manifest = await (await fetch("data/manifest.json")).json();
 
-  let done = 0;
-  loading.textContent = `Loading tiles: 0 of ${manifest.tiles.length}`;
+  // The building table downloads alongside the first tiles; each tile waits for it only before it is added.
+  let rows = [];
+  const rowsReady = readBuildingTable("data/buildings.json").then((table) => {
+    rows = table;
+    const rowsByKey = new Map();
+    for (const row of rows) {
+      if (!row.name && row.address) row.name = row.address;          // unnamed in the catalog: its parcel's address
+      row.searchName = clean(row.name || "");
+      rowsByKey.set(`${row.layer}/${row.tile}/${row.index}`, row);
+    }
+    currentRows = rows.filter((row) => row.layer === "current");
+    $("floors-slider").max = Math.max(1, ...currentRows.map((row) => row.floor_count ?? 0));   // up to the tallest
+    updateLegend();
+    for (const row of rows) rowsBySavedKey.set(savedKey(row), row);  // the places saved in this browser,
+    savedPlaces = readSaved();                                       // read before anything can be saved
+    drawSaved();
+    recentKeys = readRecent();
+    drawRecent();
+    return rowsByKey;
+  });
+
+  const queue = nearestFirst(manifest.tiles);
+  let done = 0;                                                    // (no progress box: tiles just appear)
   const area = { xMin: Infinity, xMax: -Infinity, yMin: Infinity, yMax: -Infinity };
-  await Promise.all(manifest.tiles.map(async (tile) => {
-    const { header, arrays } = await readTileFile(`data/${tile.file}`);
+  const failed = [];                                               // tiles that couldn't load, even after retries
+  const progress = () => {};
+  async function loadTiles() {
+    while (queue.length > 0) {
+      const tile = queue.shift();
+      try { await loadTile(tile); }
+      catch (error) {                                              // the other tiles still load; this one stays empty
+        console.error(`Tile ${tile.name}:`, error);
+        failed.push(tile.name);
+      }
+      progress();
+    }
+  }
+  async function loadTile(tile) {
+    const [current, future] = await Promise.all([
+      readTileFile(`data/${tile.file}`),
+      tile.future_file ? readTileFile(`data/${tile.future_file}`) : null,
+    ]);
+    const rowsByKey = await rowsReady;
+    const { header, arrays } = current;
     const terrain = makeTerrain(header, arrays.terrain_heights, `data/${tile.photo}`);
     world.terrains.push(buildTerrainCollision(terrain.geometry));
     scene.add(terrain);
-    const [left, right, bottom, top] = header.terrain.bounds;     // the data area = the box around all tiles
+    const [left, right, bottom, top] = header.terrain.bounds;       // the data area = the box around all tiles
     Object.assign(area, { xMin: Math.min(area.xMin, left), xMax: Math.max(area.xMax, right),
                           yMin: Math.min(area.yMin, bottom), yMax: Math.max(area.yMax, top) });
-    addLayer("current", tile.name, header, arrays, rowsByKey);
-    if (tile.future_file) {
-      const future = await readTileFile(`data/${tile.future_file}`);
-      addLayer("future", tile.name, future.header, future.arrays, rowsByKey);
-    }
+    addLayer("current", tile.name, header, arrays, rowsByKey, terrain.userData.photo);
+    if (future) addLayer("future", tile.name, future.header, future.arrays, rowsByKey);
     done += 1;
-    loading.textContent = `Loading tiles: ${done} of ${manifest.tiles.length}`;
     render();
-  }));
+  }
+  await Promise.all(Array.from({ length: TILE_DOWNLOADS_AT_ONCE }, loadTiles));
+  if (failed.length === manifest.tiles.length) throw new Error("no tile could be loaded");
+  await rowsReady;                                                 // (already done unless there were no tiles)
   world.area = area;
+  tilesLoading = false;
 
   // Notebook 8's extras, if export_web.py wrote them.
-  if (manifest.streets) loadStreets(await (await fetch(`data/${manifest.streets}`)).json());
-  for (const row of rows) rowsBySavedKey.set(savedKey(row), row);  // the places saved in this browser
-  savedPlaces = readSaved();
-  drawSaved();
+  if (manifest.streets) {
+    loadStreets(await (await fetch(`data/${manifest.streets}`)).json());
+    nameByNearestStreet(rows);
+    drawRecent();
+    drawSaved();
+  }
   if (manifest.building_units) {                                   // export_web.py --with-units
     const rowsById = new Map(currentRows.map((row) => [row.id, row]));
     attachBuildingUnits(await (await fetch(`data/${manifest.building_units}`)).json(), rowsById, clean);
   }
   controlsChanged();
 
-  loading.style.display = "none";
-  say(`${currentRows.length.toLocaleString()} buildings. Search by name, or click a wall.`);
+  // Only a problem is mentioned, on the message line under the search.
+  if (failed.length) say(`Couldn't load ${failed.join(", ")}: that area is empty. Reload the page to try again.`);
 }
 
+// --- the ? button: the help box
+const helpBox = $("help"), helpButton = $("help-button");
+function showHelp(open) {
+  helpBox.style.display = open ? "block" : "none";
+  helpButton.setAttribute("aria-expanded", String(open));
+}
+helpButton.onclick = () => showHelp(helpBox.style.display !== "block");
+$("help-close").onclick = () => showHelp(false);
+document.addEventListener("keydown", (event) => { if (event.key === "Escape") showHelp(false); });
+
 main().catch((error) => {
-  $("loading").textContent = `Could not load the map: ${error.message}`;
+  say(`Could not load the map: ${error.message}`);
   console.error(error);
 });

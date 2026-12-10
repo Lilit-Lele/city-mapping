@@ -48,11 +48,11 @@ export function alongWallText(fromLeftFt, wallWidthFt) {
   return `${where} (wall ~${width} ft wide)`;
 }
 
-// The words for a spot, like windows.spot_text: "Floor ~19 of 60 (manual count, level estimated),
-// south-facing wall (159°), about 5 ft from the wall's left end (wall ~60 ft wide)".
-export function spotText(row, floor, direction, bearing, fromLeftFt, wallWidthFt) {
-  const wall = `${COMPASS_WORDS[direction]}-facing wall (${Math.round(bearing)}°)`;
-  const where = fromLeftFt != null ? `, ${alongWallText(fromLeftFt, wallWidthFt)}` : "";
-  if (floor == null) return `${wall}${where} (not on a floor: below floor 1 or roof structure)`;
-  return `Floor ~${floor} of ${countText(row)} (${row.floor_source} count, level estimated), ${wall}${where}`;
+// The words for a spot: "South-facing, floor 19 of 60 (estimated)". Levels are always estimated (the models
+// have no floors). The exact bearing and the place along the wall are left out: the sun check covers the sun.
+export function spotText(row, floor, direction) {
+  const word = COMPASS_WORDS[direction];
+  const wall = `${word[0].toUpperCase()}${word.slice(1)}-facing`;
+  if (floor == null) return `${wall} (not on a floor: below floor 1 or roof structure)`;
+  return `${wall}, floor ${floor} of ${row.floor_count} (estimated)`;
 }

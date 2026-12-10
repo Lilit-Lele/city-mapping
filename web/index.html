@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Boston 3D: Views and Sun</title>
+  <title>Boston 3D Map</title>
   <style>
     :root {
       --panel-bg: rgba(255, 255, 255, 0.95);
@@ -33,7 +33,7 @@
     .mismatch { color: var(--accent); margin-top: 2px; }
     .data-note { margin-top: 2px; font-style: italic; }
     .detail-title { font-weight: 600; color: var(--text); margin-top: 6px; }
-    #spot { top: 12px; right: 12px; width: 380px; max-height: calc(100% - 24px); overflow-y: auto; display: none; }
+    #spot { top: 12px; right: 12px; width: 380px; max-height: calc(100% - 76px); overflow-y: auto; display: none; }
     h1 { font-size: 15px; margin: 0 0 8px; }
     h2 { font-size: 13px; margin: 12px 0 4px; padding-top: 8px; border-top: 1px solid var(--line); }
     .row { display: flex; gap: 6px; margin: 6px 0; align-items: center; flex-wrap: wrap; }
@@ -50,14 +50,14 @@
                       border-radius: 0; padding: 4px 2px; }
     .list li button:hover { color: var(--accent); }
     .small { font-size: 12px; color: var(--muted); }
-    #message { min-height: 1.4em; }
+    #message:empty { display: none; }   /* no blank line under the search when there's no message */
+    #more-button { padding-left: 10px; padding-right: 10px; }
     .swatch { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin: 0 4px 0 0;
               vertical-align: -1px; border: 1px solid rgba(0,0,0,.25); }
     #legend div { margin: 2px 0; }
     #info .name { font-weight: 600; margin-bottom: 4px; }
     a { color: var(--accent); }
     .close { float: right; padding: 0 6px; }
-    #loading { position: fixed; right: 12px; bottom: 12px; }
     table { border-collapse: collapse; width: 100%; font-size: 12px; }
     td, th { text-align: left; padding: 2px 4px; border-bottom: 1px solid var(--line); }
     td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
@@ -66,20 +66,64 @@
     #timeline-hours { position: relative; height: 16px; font-size: 11px; color: var(--muted); }
     #timeline-hours span { position: absolute; transform: translateX(-50%); }
     #timeline-hover { min-height: 1.4em; }
-    .gradient { height: 10px; border: 1px solid var(--muted); margin-top: 4px; }
     input[type=range] { flex: 1; min-width: 0; }
     .slider-value { min-width: 3.5em; text-align: right; font-variant-numeric: tabular-nums; }
+    .sub-options { margin-left: 22px; }                               /* options that belong to the line above */
+    .sub-options.off { opacity: 0.45; }
     /* labels in the 3D view (they don't take clicks, so clicks go through to the map) */
     #labels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 1; }
     .panel { z-index: 2; }
     .label { font: 11px/1.2 system-ui, sans-serif; padding: 1px 4px; border-radius: 3px; white-space: nowrap; color: #1d2a3a; }
-    .street-label { background: rgba(255, 247, 214, .85); }
+    .street-label { background: none;                     /* a thin white outline keeps the text readable on the photo */
+                    text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff; }
     .tallest-label { background: rgba(232, 238, 252, .92); font-size: 12px; }
     .saved-label { background: rgba(255, 255, 255, .9); font-weight: 700; font-size: 12px; border-left: 4px solid; }
+    /* the Filters and Saved sections open and close when their heading is clicked */
+    .fold > summary { list-style: none; cursor: pointer; }
+    .fold > summary::-webkit-details-marker { display: none; }
+    .fold > summary h2 { display: flex; align-items: center; gap: 6px; }
+    .fold > summary h2::before { content: "▸"; font-size: 11px; color: var(--muted); }
+    .fold[open] > summary h2::before { content: "▾"; }
+    .fold > summary:hover h2 { color: var(--accent); }
+    /* a small list that opens when its line is clicked (Blocking buildings) */
+    .fold-small > summary { list-style: none; cursor: pointer; margin-top: 4px; }
+    .fold-small > summary::-webkit-details-marker { display: none; }
+    .fold-small > summary::before { content: "▸ "; color: var(--muted); }
+    .fold-small[open] > summary::before { content: "▾ "; }
+    .fold-small > summary:hover { color: var(--accent); }
     .saved-list li { display: flex; }
     .saved-list li button.go { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .saved-list li button.tool { width: auto; flex: none; padding: 4px 6px; color: var(--muted); }
+    /* the note editor under a saved place (the ✎ button) */
+    .saved-list li.note-editor { flex-direction: column; gap: 4px; padding: 4px 0 8px; }
+    .saved-list li.note-editor textarea { width: 100%; font: inherit; }
+    .saved-list li.note-editor button { width: auto; border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; }
     .save-buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .note { white-space: pre-wrap; color: var(--text); }
+    /* the left-click menu */
+    #click-menu { position: fixed; z-index: 3; display: none; min-width: 230px; max-width: 300px; padding: 4px;
+                  background: var(--panel-bg); border: 1px solid var(--line); border-radius: 8px;
+                  box-shadow: 0 4px 16px rgba(0,0,0,.18); }
+    #click-menu > button { display: block; width: 100%; text-align: left; border: none; border-radius: 4px;
+                           padding: 6px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #click-menu > button:hover:not(:disabled) { background: rgba(127,127,127,.15); color: var(--accent); }
+    #click-menu .menu-title { font-weight: 600; font-size: 12px; padding: 4px 8px 6px; color: var(--muted);
+                              overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #click-menu hr { border: none; border-top: 1px solid var(--line); margin: 3px 0; }
+    #click-menu input[type=text] { width: 100%; margin: 2px 0; padding: 6px; font: inherit; color: inherit;
+                                   background: transparent; border: 1px solid var(--line); border-radius: 6px; }
+    #click-menu textarea { width: 100%; margin: 2px 0; padding: 6px; font: inherit; color: inherit; background: transparent;
+                           border: 1px solid var(--line); border-radius: 6px; resize: vertical; }
+    #click-menu .small { padding: 0 2px 4px; }
+    /* the ? button and the help box, bottom right */
+    #help-button { position: fixed; right: 12px; bottom: 12px; z-index: 4; width: 40px; height: 40px; padding: 0;
+                   border-radius: 50%; background: var(--panel-bg); font-size: 20px; font-weight: 700;
+                   box-shadow: 0 2px 10px rgba(0,0,0,.18); }
+    #help { right: 12px; bottom: 62px; width: 400px; max-height: calc(100% - 86px); overflow-y: auto; display: none; z-index: 4; }
+    #help h2:first-of-type { border-top: none; padding-top: 0; }
+    #help ul { margin: 4px 0; padding-left: 18px; }
+    #help li { margin: 3px 0; }
+    #help kbd { font: 11px ui-monospace, monospace; padding: 0 4px; border: 1px solid var(--line); border-radius: 3px; }
   </style>
   <script type="importmap">
     {
@@ -96,56 +140,90 @@
 
   <!-- Notebook 6: search, colors, future buildings -->
   <div id="controls" class="panel">
-    <h1>Boston 3D: views and sun</h1>
     <form id="search-form" class="row">
-      <input id="search-text" type="search" placeholder="Name or address, e.g. hancock" autocomplete="off">
+      <input id="search-text" type="search" placeholder="Name or address" autocomplete="off">
       <button type="submit">Search</button>
+      <!-- the arrow: shows or hides everything below the search -->
+      <button id="more-button" type="button" title="More options" aria-expanded="false" aria-controls="more-controls">▾</button>
     </form>
     <ul id="results" class="list"></ul>
+    <div id="message" class="small"></div>
+
+    <div id="more-controls" hidden>
+    <div class="row">
+      <button id="home-button">Home view</button>
+      <button id="overview-button">Overview</button>
+      <button id="clear-button" title="Unselect the building and remove the spot, view rays and sun rays">Clear</button>
+    </div>
     <div class="row">
       <label for="color-menu">Color:</label>
       <select id="color-menu"></select>
     </div>
-    <div class="row">
-      <label><input id="future-box" type="checkbox"> Show future buildings</label>
-    </div>
-    <div class="row">
-      <button id="home-button">Home view</button>
-      <button id="overview-button">Overview</button>
-      <button id="clear-button">Clear highlight</button>
-    </div>
     <div id="legend" class="small"></div>
-    <div id="message" class="small"></div>
-    <div class="small">Click a building's <b>wall</b> to check its view and sun.</div>
 
     <!-- Notebook 8, Step 8: what's drawn on top of the city -->
-    <h2>Show</h2>
-    <div class="row">
-      <label><input id="saved-box" type="checkbox" checked> Saved</label>
-      <label><input id="streets-box" type="checkbox" checked> Street names</label>
-      <label><input id="major-box" type="checkbox" checked> Only major streets</label>
-    </div>
-    <div class="row small">
-      <label for="length-slider">Min. street length</label>
-      <input id="length-slider" type="range" min="0" max="3000" step="100" value="300">
-      <span id="length-value" class="slider-value">300 ft</span>
-    </div>
-    <div class="row small">
-      <label for="tallest-slider">Tallest buildings</label>
-      <input id="tallest-slider" type="range" min="0" max="30" step="1" value="0">
-      <span id="tallest-value" class="slider-value">0</span>
-    </div>
-    <div id="labels-note" class="small"></div>
+    <details id="filters-section" class="fold">
+      <summary><h2>Map options</h2></summary>
+      <!-- colors today's buildings with at least this many floors orange (0 = off); future buildings have no floor counts -->
+      <div class="row small" title="Color buildings with at least this many floors orange">
+        <label for="floors-slider">Min. floors</label>
+        <input id="floors-slider" type="range" min="0" max="60" step="1" value="0">
+        <span id="floors-value" class="slider-value">off</span>
+      </div>
+      <div class="row">
+        <label><input id="future-box" type="checkbox"> Future buildings</label>
+      </div>
+      <div id="future-legend" class="small"></div>
+      <div class="row">
+        <label><input id="saved-box" type="checkbox" checked> Starred</label>
+        <label title="Drawn windows, wall colors and roof photos"><input id="windows-box" type="checkbox" checked> Building details</label>
+      </div>
+      <div class="row">
+        <label><input id="streets-box" type="checkbox" checked> Street names</label>
+      </div>
+      <!-- only matter while Street names is on: indented under it, greyed out when it's off -->
+      <div id="street-options" class="sub-options">
+        <div class="row">
+          <label><input id="major-box" type="checkbox" checked> Only major streets</label>
+        </div>
+        <div class="row small">
+          <label for="length-slider">Min. street length</label>
+          <input id="length-slider" type="range" min="0" max="3000" step="100" value="300">
+          <span id="length-value" class="slider-value">300 ft</span>
+        </div>
+      </div>
+      <div class="row small">
+        <label for="tallest-slider">Tallest buildings</label>
+        <input id="tallest-slider" type="range" min="0" max="30" step="1" value="0">
+        <span id="tallest-value" class="slider-value">off</span>
+      </div>
+    </details>
+
+    <!-- The last 5 buildings clicked: kept in this browser only (localStorage) -->
+    <details id="recent-section" class="fold">
+      <summary><h2>Recent <span id="recent-count" class="small"></span></h2></summary>
+      <ul id="recent-list" class="list"></ul>
+      <div id="recent-note" class="small"></div>
+    </details>
 
     <!-- Saved buildings and spots: kept in this browser only (localStorage) -->
-    <h2>Saved</h2>
-    <ul id="saved-list" class="list saved-list"></ul>
-    <div id="saved-note" class="small"></div>
+    <details id="saved-section" class="fold">
+      <summary><h2>Saved <span id="saved-count" class="small"></span></h2></summary>
+      <ul id="saved-list" class="list saved-list"></ul>
+      <div id="saved-note" class="small"></div>
+      <div class="row">
+        <button id="saved-export" type="button" title="Download the saved buildings and spots, with their notes, as a CSV file (opens in Excel, Numbers, Google Sheets)">Export to CSV</button>
+      </div>
+    </details>
+    </div>
   </div>
 
   <div id="labels"></div>
 
   <div id="info" class="panel"></div>
+
+  <!-- the left-click menu (app.js, showMenu) -->
+  <div id="click-menu" role="menu"></div>
 
   <!-- Notebook 8, Step 9: view check and sun exposure for the clicked spot -->
   <div id="spot" class="panel">
@@ -153,31 +231,77 @@
     <h1>Spot</h1>
     <div id="spot-text" class="small"></div>
 
-    <h2>View check</h2>
-    <div class="small">Level rays every 2° over the half the wall faces, up to 2 miles.</div>
+    <h2>View</h2>
     <div class="row"><button id="view-button" class="primary">Show the view</button></div>
     <div id="view-result"></div>
 
-    <h2>Sun</h2>
+    <h2>Sun <span class="small" style="font-weight:normal">(Boston time)</span></h2>
     <div class="row">
       <input id="sun-date" type="date">
       <button data-day="12-21">Dec 21</button>
       <button data-day="03-20">Mar 20</button>
       <button data-day="06-21">Jun 21</button>
     </div>
-    <div class="row"><button id="sun-button" class="primary">Sun on this spot</button></div>
+    <div class="row"><button id="sun-button" class="primary">Sun on the spot</button></div>
     <div id="sun-result"></div>
-
-    <h2>Whole wall</h2>
-    <div class="small">Hours of direct sun for every ~10 × 12 ft cell of this wall, on the date above (20-minute steps).</div>
-    <div class="row"><button id="wall-button" class="primary">Color the wall</button></div>
-    <div id="wall-result"></div>
-
-    <div class="small" style="margin-top:10px">Only our 15 tiles have buildings: rays that leave them are
-      <b>unknown</b> (view) or <b>sun?</b> (sun), never "open". No trees. Spots and floors are approximate.</div>
   </div>
 
-  <div id="loading" class="panel small">Loading…</div>
+
+  <!-- the ? button: how everything works -->
+  <button id="help-button" title="How it works" aria-expanded="false" aria-controls="help">?</button>
+  <div id="help" class="panel" role="dialog" aria-label="How it works">
+    <button id="help-close" class="close" title="Close">×</button>
+    <h1>How it works</h1>
+
+    <h2>Picking a spot</h2>
+    <ul class="small">
+      <li><b>Left click a building's wall</b> to put a <b>spot</b> there, e.g. a window. The Spot box opens on the right.</li>
+      <li>Clicked a roof? <b>Double-click</b> it to put the spot on the nearest wall.</li>
+      <li>In the Spot box: <b>Show the view</b> and <b>Sun on the spot</b> (choose a date first).</li>
+      <li><b>Clear</b> (under the ▾ arrow) removes the spot and its rays and keeps the building selected; press it
+        again to unselect the building.</li>
+    </ul>
+
+    <h2>Saving buildings and spots</h2>
+    <ul class="small">
+      <li><b>Right click</b> a building to open its menu, then choose <b>☆ Save the building</b> or
+        <b>☆ Save the spot</b>. Saving a spot needs a wall click, not a roof click.</li>
+      <li>You can also use the Save buttons in the building's box at the bottom left.</li>
+      <li>Type a name for it, or keep the suggested one.</li>
+      <li>To unsave, right click again and choose <b>★ Remove … from Saved</b>.</li>
+    </ul>
+
+    <h2>Adding notes</h2>
+    <ul class="small">
+      <li>Right click a building and choose <b>✎ Add notes about the building</b>.</li>
+      <li>For a spot, left click the wall first, then right click and choose <b>✎ Add notes about the spot</b>.</li>
+      <li>Type the note and click <b>Save note</b> (or <kbd>Cmd/Ctrl</kbd>+<kbd>Enter</kbd>).
+        If the building or spot wasn't saved yet, saving the note saves it too.</li>
+      <li>To change a note, choose <b>✎ Edit notes about…</b>. Saving it empty removes the note.</li>
+      <li>In the Saved list, the <b>✎</b> button next to a saved building or spot adds or edits its note.</li>
+    </ul>
+
+    <h2>The Saved list</h2>
+    <ul class="small">
+      <li><b>Recent</b> (above Saved) lists the last 5 buildings you clicked.</li>
+      <li><b>✎</b> adds or edits its note, <b>×</b> removes it.</li>
+      <li>Saved places are starred on the map. Turn them off with <b>Starred</b> under Map options.</li>
+      <li>The Saved notes and buildings are kept in this browser only.</li>
+    </ul>
+
+    <h2>Limits</h2>
+    <ul class="small">
+      <li>Only the mapped area has buildings. A view line that leaves it before hitting anything is
+        <b>unknown</b>, never "open": there may be buildings beyond it that the map doesn't have.</li>
+      <li>For the same reason, sunlight coming from outside the mapped area counts as <b>sun</b>, though a building
+        the map doesn't have could block it.</li>
+      <li>Trees aren't included, so a view or sun result can be better than it really is.</li>
+      <li>The 3D models have no floors or windows: the floor a spot is on is estimated by dividing the building's
+        height into its floors, and a spot is the point you clicked, not a real window.</li>
+      <li>The windows are drawn, not real: one row per estimated floor and one window about every 10 ft. Wall colors
+        come from the city's record of each building's exterior (brick, siding, wood, glass, concrete).</li>
+    </ul>
+  </div>
 
   <script type="module" src="app.js"></script>
 </body>

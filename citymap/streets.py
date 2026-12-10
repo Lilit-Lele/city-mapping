@@ -170,21 +170,35 @@ def terrain_height(tiles, x, y):
     return None
 
 
+def street_angle(line, distance, half_ft=40.0):
+    """The street's direction at distance along line, in degrees from east (counterclockwise), in [0, 180).
+
+    Measured between two points half_ft before and after, so a small kink right at the label doesn't decide it.
+    A street has no front or back, so 0-180 is enough: the web page turns the label so it never reads upside down.
+    """
+    a = line.interpolate(max(distance - half_ft, 0.0))
+    b = line.interpolate(min(distance + half_ft, line.length))
+    return float(np.degrees(np.arctan2(b.y - a.y, b.x - a.x)) % 180.0)
+
+
 def label_positions(tiles, named, spacing_ft=1000.0, min_length_ft=150.0):
     """Where the labels go: about one per spacing_ft of street, evenly spread; a short piece gets one in its middle.
 
     Pieces shorter than min_length_ft get no label (tiny stubs). Labels outside the terrain are dropped.
-    Out: a table: name, road_class, length_ft (of its street piece), x, y, ground_ft.
+    Out: a table: name, road_class, length_ft (of its street piece), x, y, ground_ft,
+    angle_deg (the street's direction there, street_angle).
     """
     rows = []
     for index, street in named[named["length_ft"] >= min_length_ft].iterrows():
         count = max(1, round(street["length_ft"] / spacing_ft))
         for i in range(count):
-            point = street["line"].interpolate((i + 0.5) * street["length_ft"] / count)   # evenly along the line
+            distance = (i + 0.5) * street["length_ft"] / count                          # evenly along the line
+            point = street["line"].interpolate(distance)
             ground = terrain_height(tiles, point.x, point.y)
             if ground is not None:
                 rows.append({"name": street["name"], "road_class": street["road_class"],
-                             "length_ft": round(street["length_ft"]), "x": point.x, "y": point.y, "ground_ft": ground})
+                             "length_ft": round(street["length_ft"]), "x": point.x, "y": point.y, "ground_ft": ground,
+                             "angle_deg": street_angle(street["line"], distance)})
     return pd.DataFrame(rows)
 
 

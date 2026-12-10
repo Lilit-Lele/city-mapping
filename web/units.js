@@ -80,7 +80,10 @@ export function unitAt(building, point, bearing, floor) {
 // The website link to check the real, current info: { href, text } or null.
 export function websiteLink(building) {
   const details = building.details || {};
-  return details.website ? { href: details.website, text: details.website_text || details.website } : null;
+  if (!details.website) return null;
+  let site = details.website;                                      // "current info on oraseaport.com"
+  try { site = new URL(details.website).hostname.replace(/^www\./, ""); } catch { /* not a full URL: as written */ }
+  return { href: details.website, text: `current info on ${site}` };
 }
 
 const positionsChecked = (building, unit) =>
@@ -159,20 +162,20 @@ export function unitLines(building, found, floor) {
                       "e.g. the hotel, the podium or a rooftop structure)."];
   const { wall, s, unit } = found;
   if (!unit) return [`Apartments: no unit drawn here on floor ${floor}, ${round(s)} ft along wall ${wall.wall} (${wall.direction}).`];
+  // The size only when the website lists it (the floor is already in the spot's description; the size measured
+  // from the floor plate is too rough to show).
   const size = unit.listed_sqft != null
-    ? `${unit.bedrooms ? `${unit.bedrooms}, ` : ""}${round(unit.listed_sqft)} sq ft (website listing, fetched ${unit.listed_fetched || details.listing_fetched || "?"})`
-    : `~${unit.drawn_sqft} sq ft measured from the floor plate (approximate)`;
+    ? `: ${unit.bedrooms ? `${unit.bedrooms}, ` : ""}${round(unit.listed_sqft)} sq ft (website listing, fetched ${unit.listed_fetched || details.listing_fetched || "?"})`
+    : "";
   const fetched = unit.listed_fetched || details.listing_fetched;
   const onDay = fetched ? ` on ${fetched}` : "";
   const rent = unit.rent != null
     ? `For rent${onDay}: ${dollars(unit.rent)} a month, ${availableText(unit, fetched)}` +
       (unit.max_rent != null ? ` (the page's hidden "Max Rent" column: ${dollars(unit.max_rent)})` : "")
-    : `Not for rent${onDay} (not in the website's availability list then)`;
+    : `Not for rent${fetched ? ` as of ${fetched}` : ""}`;
   const lines = [
-    `Apartment ${unit.unit}${positionsChecked(building, unit) ? "" : " (draft position)"}: floor ${unit.floor}, ${size}`,
+    `Apartment ${unit.unit}${positionsChecked(building, unit) ? "" : " (draft position)"}${size}`,
     rent,
-    `Its facade here: ${round(unit.start)}-${round(unit.end)} ft along wall ${wall.wall} (${wall.direction}), ` +
-      "from the wall's left end seen from outside",
   ];
   const others = building.units.filter((u) => u.floor === unit.floor && u.unit === unit.unit && u.wall && u.wall !== unit.wall);
   if (others.length) lines.push(`Corner unit: also faces ${others.map((u) => `${u.direction} (${u.wall})`).join(", ")}`);

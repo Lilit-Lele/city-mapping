@@ -39,23 +39,37 @@ ASSESSMENT_COLUMNS = {           # column in the file -> our name
     "LU_DESC": "Land_Use",       # e.g. "CONDO MAIN", "THREE-FAM DWELLING", "OFFICE CLS A"
     "RES_FLOOR": "Floors",       # number of floors; only filled for residential properties
     "YR_BUILT": "Year_Built",
+    # For the web page's drawn walls and windows (export_web.py, facade_material). A condo building's parcel is
+    # its "CONDO MAIN" (LU = CM) row, which has these filled in itself, so no unit rows need combining.
+    "EXT_FNISHED": "Ext_Finish",            # exterior finish, e.g. "B - Brick/Stone", "M - Vinyl", "01 - Brick"
+    "STRUCTURE_CLASS": "Structure_Class",   # e.g. "A - Struct Steel"; mostly filled for larger buildings only
+    "RES_UNITS": "Res_Units",               # number of homes; only filled on condo-main (CM) rows
+    "COM_UNITS": "Com_Units",               # number of commercial units; only filled on condo-main (CM) rows
+    # The parcel's street address: the web page names catalog buildings that have no name by it.
+    "ST_NUM": "St_Num",                     # "205" (can be empty)
+    "ST_ALPHA": "St_Alpha",                 # "A" in 12A
+    "ST_NUM2": "St_Num2",                   # the range's end: 205-207
+    "ST_NAME": "St_Name",                   # "Lexington ST"
 }
 
 
 def load_assessment():
     """Read the city's FY2026 property assessment table (Notebook 5, Step 3b), only the columns we use.
 
-    Out: a DataFrame with PID, Land_Use_Code, Land_Use, Floors, Year_Built. One row per parcel (PID is unique).
+    Out: a DataFrame with PID, Land_Use_Code, Land_Use, Floors, Year_Built, Ext_Finish, Structure_Class,
+         Res_Units, Com_Units. One row per parcel (PID is unique).
     """
-    table = pd.read_csv(ASSESSMENT_FILE, usecols=list(ASSESSMENT_COLUMNS))
+    table = pd.read_csv(ASSESSMENT_FILE, usecols=list(ASSESSMENT_COLUMNS), low_memory=False,
+                        dtype={"ST_NUM": str, "ST_ALPHA": str, "ST_NUM2": str, "ST_NAME": str})
     return table.rename(columns=ASSESSMENT_COLUMNS)
 
 
 def add_assessment(catalog, assessment):
-    """Add Land_Use_Code, Land_Use, Floors and Year_Built to every catalog row, by matching Parcel_ID to PID.
+    """Add the assessment columns (Land_Use_Code, Land_Use, Floors, Year_Built, ...) to every catalog row,
+    by matching Parcel_ID to PID.
 
     In:  the catalog (load_catalog) and the assessment table (load_assessment).
-    Out: a new DataFrame: the catalog with four more columns, empty where the parcel isn't found.
+    Out: a new DataFrame: the catalog with the ASSESSMENT_COLUMNS added, empty where the parcel isn't found.
          Same rows in the same order. The values belong to the *parcel*: every 3D model standing
          on that parcel gets the same ones (e.g. a garage behind a 3-floor house also gets 3).
          Floors of 0 are treated as unknown.

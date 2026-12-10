@@ -5,6 +5,7 @@ Run it from the project folder, with the project's Python:
     .venv/bin/python export_web.py                      # all tiles of config.BLOCK_TILES, into web/data/
     .venv/bin/python export_web.py --out web_n6/data    # the same files for the older Notebook 6 page
     .venv/bin/python export_web.py BOS_F_6              # only some tiles (quick test)
+    .venv/bin/python export_web.py --table-only         # only rewrite web/data/buildings.json (its columns changed)
 
 It only READS data/ (and uses data/cache/ like the notebooks do). It WRITES the output folder (default
 web/data/), which is deleted and rebuilt every time. Nothing in it should be edited by hand: change this
@@ -290,7 +291,8 @@ def export_buildings(tile, statuses, path):
 
 
 def export_terrain_and_buildings(tile, path):
-    """Write one tile's terrain heights and today's buildings into one file. Returns (model_ids, boxes, bytes)."""
+    """Write one tile's terrain heights and today's buildings into one file.
+    Returns (model_ids, boxes, bytes, bounds), bounds = the tile's (left, right, bottom, top) in scene feet."""
     geometry = building_geometry(tile, loading.DEFAULT_STATUSES)
     terrain = terrain_heights(tile)
     header = {
@@ -302,7 +304,7 @@ def export_terrain_and_buildings(tile, path):
     arrays = {name: geometry[name] for name in ("positions", "building", "triangles")}
     arrays["terrain_heights"] = terrain["heights"]
     size = write_tile_file(path, header, arrays)
-    return geometry["model_ids"], geometry["boxes"], size
+    return geometry["model_ids"], geometry["boxes"], size, header["terrain"]["bounds"]
 
 
 # ---------------------------------------------------------------- 5. aerial photos
@@ -335,7 +337,60 @@ BUILDING_COLUMNS = {
     "land_use": "Land_Use",
     "year_built": "Year_Built",
     "google_link": "GoogleLnk",
+    # For the page's drawn walls and windows (web/facade.js): the city's assessment values, and our material.
+    "ext_finish": "Ext_Finish",
+    "structure_class": "Structure_Class",
+    "res_units": "Res_Units",
+    "com_units": "Com_Units",
+    "material": "Material",
+    "address": "Address",          # the parcel's street address (for buildings the catalog doesn't name)
 }
+
+
+def parcel_address(catalog):
+    """The parcel's street address of every catalog row, as the catalog writes names: "205-207 LEXINGTON ST",
+    "12A BEACON ST", "COLUMBUS AV" (no number). None without a parcel or a street name."""
+    def one(row):
+        street = row["St_Name"]
+        if not isinstance(street, str) or not street.strip():
+            return None
+        number = row["St_Num"] if isinstance(row["St_Num"], str) else ""
+        number += row["St_Alpha"] if isinstance(row["St_Alpha"], str) else ""
+        if isinstance(row["St_Num2"], str) and row["St_Num2"].strip() and number:
+            number += f"-{row['St_Num2'].strip()}"
+        return f"{number} {street.strip().upper()}".strip()
+    return catalog.apply(one, axis=1)
+
+# The assessment's exterior finishes (both its letter codes and its older number codes) -> the few wall
+# materials the page draws. "O - Other" and empty finishes are decided by facade_material's fallback.
+FINISH_MATERIALS = {
+    "brick": ["B - Brick/Stone", "01 - Brick", "V - Brck/Stn Venr", "02 - Stone", "07 - Stone/Marble", "13 - Br Sill/Sash"],
+    "siding": ["M - Vinyl", "C - Cement Board", "A - Asbestos", "P - Asphalt", "U - Alum Siding", "10 - Alum/Vinyl",
+               "11 - Metal Siding", "15 - Corrug Siding", "16 - Cement Board"],
+    "wood": ["W - Wood Shake", "F - Frame/Clapbrd", "09 - Wood Siding"],
+    "glass": ["G - Glass", "06 - Metal/Glass", "05 - Concr & Glass"],
+    "concrete": ["S - Stucco", "08 - Stucco", "03 - Poured Concr", "04 - Precast Concr", "12 - Conc Block", "K - Concrete",
+                 "14 - Hollow Tile"],
+}
+MATERIAL_OF_FINISH = {finish: material for material, finishes in FINISH_MATERIALS.items() for finish in finishes}
+GLASS_TOWER_FT = 150          # without a known finish, offices and commercial buildings taller than this are glass
+
+
+def facade_material(catalog):
+    """The wall material of every catalog row: brick, siding, wood, glass or concrete (None for walls, docks, bridges).
+
+    From the exterior finish when the city has one. Otherwise: a steel frame taller than 100 ft, or an office /
+    commercial building taller than GLASS_TOWER_FT, is glass; everything else "unknown" (drawn in the plain
+    building color with windows: grey on the page means a recorded concrete finish).
+    """
+    known = catalog["Ext_Finish"].map(MATERIAL_OF_FINISH)
+    land_use = catalog["Land_Use"].fillna("")
+    office = land_use.str.contains("OFFICE|COMM|RET/WHSL|HOTEL|BANK", regex=True)
+    steel = catalog["Structure_Class"].fillna("").str.startswith("A")
+    tall = catalog["Height_Ft"]
+    guess = np.where((steel & (tall > 100)) | (office & (tall > GLASS_TOWER_FT)), "glass", "unknown")
+    material = known.fillna(pd.Series(guess, index=catalog.index))
+    return material.where(catalog["StructType"] == "Building")
 
 
 def catalog_rows(catalog, statuses):
@@ -397,17 +452,19 @@ def export_streets(loaded_tiles, path):
 
     The same functions and settings as the notebook (7.5): segments with the same name that touch are joined,
     about one label per 1,000 ft, none on pieces under 150 ft. Each label: name, road class, length of its
-    street piece (for the "minimum length" control), x, y and the ground height there.
+    street piece (for the "minimum length" control), x, y, the ground height there and the street's direction
+    (angle_deg, so the page can turn the label along the street).
     """
     if not streets.STREETS_FILE.exists():
         print("No street data (data/streets/street_segments.geojson): run Notebook 8, Step 7.2 once. Skipped.")
         return None
     named = streets.join_streets(streets.load_streets())
     labels = streets.label_positions(loaded_tiles, named, spacing_ft=1000, min_length_ft=150)
-    rows = [[label.name, label.road_class, int(label.length_ft), round(label.x, 1), round(label.y, 1), round(label.ground_ft, 1)]
+    rows = [[label.name, label.road_class, int(label.length_ft), round(label.x, 1), round(label.y, 1), round(label.ground_ft, 1),
+             round(label.angle_deg, 1)]
             for label in labels.itertuples()]
     text = json.dumps({"source": "City of Boston, Boston Street Segments (SAM System), ODC Public Domain (PDDL)",
-                       "columns": ["name", "road_class", "length_ft", "x", "y", "ground_ft"], "rows": rows},
+                       "columns": ["name", "road_class", "length_ft", "x", "y", "ground_ft", "angle_deg"], "rows": rows},
                       separators=(",", ":"))
     path.write_text(text, encoding="utf-8")
     return len(rows), len(text)
@@ -509,6 +566,8 @@ def export(tiles, out_dir=OUT_DIR, with_annotations=False, with_units=False):
     (out_dir / "tiles").mkdir(parents=True)
 
     catalog = lookup.add_assessment(lookup.load_catalog(tiles), lookup.load_assessment())
+    catalog["Material"] = facade_material(catalog)
+    catalog["Address"] = parcel_address(catalog)
     current_rows = catalog_rows(catalog, loading.DEFAULT_STATUSES)
     future_rows = catalog_rows(catalog, FUTURE_STATUSES)
     floor_data = floors.load_floor_data() if floors.FLOOR_COUNTS_FILE.exists() else None
@@ -521,7 +580,7 @@ def export(tiles, out_dir=OUT_DIR, with_annotations=False, with_units=False):
     for tile in tiles:
         tile_start = time.perf_counter()
         main_file = f"tiles/{tile}.bin.gz"
-        model_ids, boxes, main_bytes = export_terrain_and_buildings(tile, out_dir / main_file)
+        model_ids, boxes, main_bytes, bounds = export_terrain_and_buildings(tile, out_dir / main_file)
         table_rows += building_table_rows("current", tile, model_ids, boxes, current_rows, floor_data)
 
         future_file = f"tiles/{tile}_future.bin.gz"
@@ -536,7 +595,8 @@ def export(tiles, out_dir=OUT_DIR, with_annotations=False, with_units=False):
         photo_file = f"tiles/{tile}.jpg"
         photo_bytes = export_photo(tile, out_dir / photo_file)
 
-        manifest_tiles.append({"name": tile, "file": main_file, "future_file": future_file, "photo": photo_file})
+        manifest_tiles.append({"name": tile, "file": main_file, "future_file": future_file, "photo": photo_file,
+                               "bounds": as_floats(bounds)})        # the page loads the nearest tiles first
         total_bytes += main_bytes + future_bytes + photo_bytes
         print(f"{tile}: {len(model_ids):6,} buildings  {main_bytes / 1e6:5.2f} MB   "
               f"future {future_bytes / 1e6:4.2f} MB   photo {photo_bytes / 1e6:4.2f} MB"
@@ -597,6 +657,40 @@ def export(tiles, out_dir=OUT_DIR, with_annotations=False, with_units=False):
     print(f"Total: {total_bytes / 1e6:.1f} MB in {out_dir}  ({time.perf_counter() - start:.0f} s)")
 
 
+def refresh_building_table(out_dir=OUT_DIR):
+    """Rewrite only out_dir/buildings.json with the current BUILDING_COLUMNS, keeping everything else as it is.
+
+    For when only the table's columns changed (e.g. new assessment columns): no tile, photo or street file is
+    touched, so it takes seconds instead of minutes. Every row keeps its layer, tile, index, box and floor plan
+    from the existing file; the BUILDING_COLUMNS values are looked up again in the catalog, by Model_ID.
+    """
+    path = out_dir / "buildings.json"
+    old = json.loads(path.read_text(encoding="utf-8"))
+    tiles = sorted({row[old["columns"].index("tile")] for row in old["rows"]})
+    catalog = lookup.add_assessment(lookup.load_catalog(tiles), lookup.load_assessment())
+    catalog["Material"] = facade_material(catalog)
+    catalog["Address"] = parcel_address(catalog)
+    rows_by_layer = {"current": catalog_rows(catalog, loading.DEFAULT_STATUSES), "future": catalog_rows(catalog, FUTURE_STATUSES)}
+
+    catalog_columns = list(BUILDING_COLUMNS.values())[1:]
+    table_rows = []
+    for values in old["rows"]:
+        row = dict(zip(old["columns"], values))
+        rows_by_id = rows_by_layer[row["layer"]]
+        if row["id"] in rows_by_id.index:
+            catalog_row = rows_by_id.loc[row["id"]]
+            building = [row["id"]] + [json_value(catalog_row[column]) for column in catalog_columns]
+        else:
+            building = [row["id"]] + [row.get(name) for name in list(BUILDING_COLUMNS)[1:]]
+        table_rows.append([row["layer"], row["tile"], row["index"]] + building + [row["box"]] +
+                          [row.get(name) for name in FLOOR_COLUMNS])
+
+    columns = ["layer", "tile", "index"] + list(BUILDING_COLUMNS) + ["box"] + FLOOR_COLUMNS
+    table_text = json.dumps({"columns": columns, "rows": table_rows}, separators=(",", ":"))
+    path.write_text(table_text, encoding="utf-8")
+    print(f"buildings.json: {len(table_rows):,} rows, {len(table_text) / 1e6:.1f} MB (only this file was rewritten)")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Export the 3D city for the web page (see the top of this file).")
     parser.add_argument("tiles", nargs="*", help="tile names, e.g. BOS_F_6 (default: all of config.BLOCK_TILES)")
@@ -605,7 +699,12 @@ def main():
                         help="also export your annotations (they may be personal: anyone with the page can read them)")
     parser.add_argument("--with-units", action="store_true",
                         help="also export data/buildings/ (building details, unit positions, mismatches)")
+    parser.add_argument("--table-only", action="store_true",
+                        help="only rewrite buildings.json in the output folder (after changing its columns)")
     arguments = parser.parse_args()
+    if arguments.table_only:
+        refresh_building_table(arguments.out)
+        return
     tiles = arguments.tiles or config.BLOCK_TILES
     missing = [tile for tile in tiles if not loading.tile_is_downloaded(tile)]
     if missing:
