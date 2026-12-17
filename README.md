@@ -44,6 +44,7 @@ The **?** button at the bottom right explains all of this on the page itself.
 
 - **Boston Planning (BPDA) 3D Smart Model:** the buildings, the ground, the aerial photos, and a catalog with each building's name, height and status.
 - **City of Boston property assessment (FY2026):** floors, land use, year built, exterior finish, number of units, and the address of buildings the catalog doesn't name. Only these columns are read; owner names are never used.
+- **City of Boston Street Address Management (SAM) addresses:** [the CSV download](https://data.boston.gov/dataset/live-street-address-management-sam-addresses), saved as `data/live_street_address_management_sam_addresses.csv`. Each building's address is taken from the address points inside its outline (`citymap/addresses.py`); without the file, the page uses the names and parcel addresses as before.
 - **City of Boston street segments:** the street names.
 - **Ora Seaport's website:** its floor plans and apartment listing.
 

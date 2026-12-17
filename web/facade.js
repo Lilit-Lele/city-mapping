@@ -28,6 +28,7 @@ export const FACADE = {
   windowColor: "#5d6670",
   shopColor: "#6f7d88",
   glassLineColor: "#7f9fbd",   // the floor and mullion lines on glass: a darker blue than the glass
+  coloredDepthPull: 0.999,     // colored buildings drawn 0.1% nearer (depth only), so they win over a duplicate
 };
 
 const MATERIAL_CODES = { brick: 1, siding: 2, wood: 3, glass: 4, concrete: 5, unknown: 6 };   // 0 = none: no windows
@@ -47,6 +48,7 @@ const shared = {
   facadeOn: { value: 1 },
   facadeTintOn: { value: 1 },
   facadeDefault: { value: linear("#fbfaf6") },
+  facadeStructure: { value: linear("#cfcac0") },
   facadeTints: { value: [linear("#000000"), ...Object.keys(MATERIAL_CODES).map((name) => linear(FACADE.tints[name]))] },
   facadeWindow: { value: linear(FACADE.windowColor) },
   facadeShop: { value: linear(FACADE.shopColor) },
@@ -62,6 +64,8 @@ export function setFacadeOn(on) { shared.facadeOn.value = on ? 1 : 0; }
 export function setFacadeTint(on) { shared.facadeTintOn.value = on ? 1 : 0; }
 // The plain building color (STYLE.buildingColor): only buildings drawn in it get their material's color.
 export function setFacadeDefaultColor(hex) { shared.facadeDefault.value = linear(hex); }
+// The plain color of walls, docks and bridges (STYLE.structureColor): plain too, so never pulled forward (below).
+export function setFacadeStructureColor(hex) { shared.facadeStructure.value = linear(hex); }
 
 // Shop fronts on the ground floor: the city counts commercial units there, or the land use is commercial / mixed.
 const hasShops = (row) => (row.com_units || 0) > 0 || ["Commercial", "Mixed use"].includes(landUseCategory(row.land_use));
@@ -177,8 +181,20 @@ attribute float facadeTop;
 varying vec3 vFacadeWorld;
 varying vec3 vFacadeRel;
 varying float vFacadeBuilding;
-varying float vFacadeTop;`)
+varying float vFacadeTop;
+uniform vec3 facadeDefault, facadeStructure;`)
       .replace("#include <project_vertex>", `#include <project_vertex>
+// Colored buildings (highlighted, a "Color" choice, Min. floors) are moved a hair toward the camera, in depth
+// only: some buildings in the city's model lie inside another one's copy of the same walls and roof (20 Rev
+// Richard A Burke is repeated, ~0.1 ft off, inside 271 E Eighth St), and the two surfaces fought, flickering
+// orange / white as the camera moved (BUG-002). Scaling the view-space point keeps it on the same pixel.
+#ifdef USE_COLOR
+if (any(greaterThan(abs(vColor - facadeDefault), vec3(0.02))) &&
+    any(greaterThan(abs(vColor - facadeStructure), vec3(0.02)))) {
+  mvPosition.xyz *= ${FACADE.coloredDepthPull.toFixed(4)};
+  gl_Position = projectionMatrix * mvPosition;
+}
+#endif
 vFacadeWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
 vFacadeRel = vFacadeWorld - cameraPosition;   // small numbers near the camera: precise screen derivatives
 vFacadeBuilding = facadeBuilding;
@@ -187,7 +203,7 @@ vFacadeTop = facadeTop;`);
       .replace("#include <common>", `#include <common>\n${FRAGMENT_CODE}`)
       .replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb = facadeColor(diffuseColor.rgb);");
   };
-  material.customProgramCacheKey = () => "facade-1";        // one shader program for all tiles
+  material.customProgramCacheKey = () => "facade-2";        // one shader program for all tiles
   return material;
 }
 

@@ -4,9 +4,9 @@ This folder is a complete static website. It shows the 15 Boston tiles in 3D in 
 tools to search and find building info, was inicially built in python notebook. 
 
 - search
-- the color menu
+- the Highlight menu
 - future buildings
-- street names and the names of the tallest buildings
+- street names
 - Saved: buildings and spots you save, kept in your browser
 - the view check, the sun on a spot, and the whole wall colored by hours of sun
 
@@ -81,7 +81,7 @@ Everything is in feet with Z up, x east, y north, centered on the same origin as
 ### Search, colors, future buildings (Notebook 6)
 - **Search** (`search`): looks in the building names and addresses of `buildings.json` and lists up to
   15 matches. Clicking one flies to it and highlights it.
-- **Color** (`COLOR_CHOICES`, `recolor`): height classes, land use groups, ... as in Notebook 6's
+- **Highlight** (`COLOR_CHOICES`, `recolor`; in Filters, narrowed by Min. floors): height classes, land use groups, ... as in Notebook 6's
   `STYLE`. Each building's corners get a new color; the shapes are not rebuilt.
 - **Show future buildings**: shows or hides the approved / under-construction layer.
 - **Clicking** (`pick` in rays.js): a ray from the camera through the mouse finds the first building or
@@ -114,7 +114,6 @@ Everything is in feet with Z up, x east, y north, centered on the same origin as
   per label, after the camera stops moving.
 - **Web-only choice:** names more than 9,000 ft from the camera are hidden too. Otherwise the overview is
   a wall of text. Change `streetMaxDistanceFt` in `LABEL_SETTINGS` (app.js) to adjust it.
-- **Tallest buildings** puts name labels on the N tallest buildings.
 
 ### Saved (buildings and spots you save)
 - Click a building (search for a name or an address, or click it on the map). The building box has

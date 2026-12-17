@@ -76,7 +76,6 @@
     .label { font: 11px/1.2 system-ui, sans-serif; padding: 1px 4px; border-radius: 3px; white-space: nowrap; color: #1d2a3a; }
     .street-label { background: none;                     /* a thin white outline keeps the text readable on the photo */
                     text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff; }
-    .tallest-label { background: rgba(232, 238, 252, .92); font-size: 12px; }
     .saved-label { background: rgba(255, 255, 255, .9); font-weight: 700; font-size: 12px; border-left: 4px solid; }
     /* the Filters and Saved sections open and close when their heading is clicked */
     .fold > summary { list-style: none; cursor: pointer; }
@@ -155,21 +154,20 @@
       <button id="overview-button">Overview</button>
       <button id="clear-button" title="Unselect the building and remove the spot, view rays and sun rays">Clear</button>
     </div>
-    <div class="row">
-      <label for="color-menu">Color:</label>
-      <select id="color-menu"></select>
-    </div>
-    <div id="legend" class="small"></div>
-
-    <!-- Notebook 8, Step 8: what's drawn on top of the city -->
+    <!-- Filters: the building colors (Highlight, narrowed by Min. floors) and what's drawn on top of the city (Notebook 8, Step 8) -->
     <details id="filters-section" class="fold">
-      <summary><h2>Map options</h2></summary>
-      <!-- colors today's buildings with at least this many floors orange (0 = off); future buildings have no floor counts -->
-      <div class="row small" title="Color buildings with at least this many floors orange">
+      <summary><h2>Filters</h2></summary>
+      <div class="row">
+        <label for="color-menu">Highlight:</label>
+        <select id="color-menu"></select>
+      </div>
+      <!-- narrows Highlight to buildings with at least this many floors (0 = off); future buildings have no floor counts -->
+      <div class="row small" title="Only buildings with at least this many floors are colored">
         <label for="floors-slider">Min. floors</label>
         <input id="floors-slider" type="range" min="0" max="60" step="1" value="0">
         <span id="floors-value" class="slider-value">off</span>
       </div>
+      <div id="legend" class="small"></div>
       <div class="row">
         <label><input id="future-box" type="checkbox"> Future buildings</label>
       </div>
@@ -191,11 +189,6 @@
           <input id="length-slider" type="range" min="0" max="3000" step="100" value="300">
           <span id="length-value" class="slider-value">300 ft</span>
         </div>
-      </div>
-      <div class="row small">
-        <label for="tallest-slider">Tallest buildings</label>
-        <input id="tallest-slider" type="range" min="0" max="30" step="1" value="0">
-        <span id="tallest-value" class="slider-value">off</span>
       </div>
     </details>
 
@@ -285,7 +278,7 @@
     <ul class="small">
       <li><b>Recent</b> (above Saved) lists the last 5 buildings you clicked.</li>
       <li><b>✎</b> adds or edits its note, <b>×</b> removes it.</li>
-      <li>Saved places are starred on the map. Turn them off with <b>Starred</b> under Map options.</li>
+      <li>Saved places are starred on the map. Turn them off with <b>Starred</b> under Filters.</li>
       <li>The Saved notes and buildings are kept in this browser only.</li>
     </ul>
 

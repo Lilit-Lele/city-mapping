@@ -1,5 +1,5 @@
 // The web version of Notebook 6 (search, color menu, future buildings, click a building)
-// plus Notebook 8: saved places (kept in the browser), street names, tallest building names, the show/hide controls,
+// plus Notebook 8: saved places (kept in the browser), street names, the show/hide controls,
 // and Step 9 (view check and sun exposure for a spot on a wall).
 // Reads the files made by export_web.py (in data/). Coordinates: feet, Z up, like the notebooks.
 import * as THREE from "three";
@@ -11,7 +11,7 @@ import { sunSteps, exposure, hours, sunriseSunset, clockText, STATE_COLORS } fro
 import { wallCells } from "./wall.js";
 import { floorAtHeight, spotText, hasFloors } from "./floors.js";
 import { landUseCategory, condoText } from "./landuse.js";
-import { useFacade, setFacadeOn, setFacadeDefaultColor } from "./facade.js";
+import { useFacade, setFacadeOn, setFacadeDefaultColor, setFacadeStructureColor } from "./facade.js";
 import { attachBuildingUnits, unitAt, unitLines, websiteLink } from "./units.js";
 
 // ------------------------------------------------------------------ settings (Notebook 6's STYLE etc.)
@@ -19,6 +19,7 @@ import { attachBuildingUnits, unitAt, unitLines, websiteLink } from "./units.js"
 const STYLE = {
   background: "#eceded",
   buildingColor: "#fbfaf6",
+  structureColor: "#cfcac0",    // walls, docks and bridges: a soft warm grey, so thin walls don't stand out as white lines
   highlightColor: "#fff59d",    // light yellow, so the red spot marker stands out
   groupColor: "#ff8c00",
   blockerColor: "#ffb366",      // buildings that block the view (Step 9.1): a lighter orange
@@ -49,8 +50,13 @@ const LAND_USE_GROUPS = [           // [group name, codes, color]
 const FUTURE_STATUS_COLORS = { "Board Approved": "#267300", "Under Construction": "#ed7894" };
 
 const isBuilding = (row) => row.struct_type === "Building";
+// Highlight: Residential = every building people live in: the residential land use codes, plus homes the city files
+// under other codes: apartments over shops ("RES /COMMERCIAL USE"), public housing and dormitories.
+const RESIDENTIAL_USES = ["RES /COMMERCIAL USE", "BOS HOUSING AUTHOR", "DORMITORY  bd", "DORMITORY  rm"];
+const isResidential = (row) => isBuilding(row) &&
+  (RESIDENTIAL_CODES.includes(row.land_use_code) || RESIDENTIAL_USES.includes(row.land_use));
 const COLOR_CHOICES = {
-  "Normal": { color: () => STYLE.buildingColor, legend: [] },
+  "None": { color: () => STYLE.buildingColor, legend: [] },
   "By height": {
     color: (row) => {
       if (!isBuilding(row) || row.height_ft == null) return STYLE.buildingColor;
@@ -68,7 +74,7 @@ const COLOR_CHOICES = {
     legend: LAND_USE_GROUPS.map(([name, , color]) => [name, color]),
   },
   "Residential": {
-    color: (row) => (isBuilding(row) && RESIDENTIAL_CODES.includes(row.land_use_code) ? STYLE.groupColor : STYLE.buildingColor),
+    color: (row) => (isResidential(row) ? STYLE.groupColor : STYLE.buildingColor),
     legend: [["Residential", STYLE.groupColor]],
   },
   "Taller than 300 ft": {
@@ -126,7 +132,7 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 container.appendChild(renderer.domElement);
 
-// Text labels (street names, saved places, tallest buildings) are HTML elements placed over the 3D view at
+// Text labels (street names, saved places) are HTML elements placed over the 3D view at
 // their 3D positions by CSS2DRenderer, like pyvista's point labels. They always face the camera.
 const labelRenderer = new CSS2DRenderer({ element: document.getElementById("labels") });
 labelRenderer.setSize(window.innerWidth, window.innerHeight);
@@ -151,6 +157,7 @@ scene.add(sunLight);
 
 const buildingMaterial = new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, shininess: 0, specular: 0x000000 });
 setFacadeDefaultColor(STYLE.buildingColor);                       // buildings in this color get their wall color
+setFacadeStructureColor(STYLE.structureColor);                   // walls, docks, bridges: plain, not pulled forward
 
 function setView(view) {
   camera.position.set(...view.position);
@@ -385,7 +392,7 @@ function rgb255(hex) {
 const world = { layers: [], terrains: [], area: null };   // what the rays test against (rays.js)
 let tilesLoading = true;   // until every tile is in: the map works, but view / sun / wall checks would miss buildings
 let currentRows = [];
-let colorChoice = "Normal";
+let colorChoice = "None";
 let highlighted = null;          // the highlighted row, or null
 const marked = new Map();        // row -> color: blocking or shading buildings of the spot tools
 let spot = null;                 // the clicked wall spot (Step 9), or null
@@ -393,10 +400,35 @@ const spotOverlay = new THREE.Group();   // the spot's marker, rays, sun line an
 scene.add(spotOverlay);
 
 function layerColor(layer, row) {
-  if (row === highlighted) return STYLE.highlightColor;
-  if (marked.has(row)) return marked.get(row);
-  if (layer.kind === "future") return FUTURE_STATUS_COLORS[row.status] || STYLE.groupColor;
-  if (minFloors > 0) return meetsMinFloors(row) ? STYLE.groupColor : STYLE.buildingColor;   // Min. floors
+  const building = row.main || row;          // a part of a building (building_groups.csv) looks like its main model
+  const color = marked.has(row) ? marked.get(row)
+    : layer.kind === "future" ? FUTURE_STATUS_COLORS[row.status] || STYLE.groupColor
+    : choiceColor(building);
+  const plain = color === STYLE.buildingColor;
+  if (building !== highlighted) return plain && !isBuilding(row) ? STYLE.structureColor : color;
+  // The clicked building: light yellow when it's plain; when it's already colored (Residential orange, a height
+  // class, ...) a deeper shade of that same color, so it stands out from the others but keeps its meaning.
+  return plain ? STYLE.highlightColor : deeperColor(color);
+}
+
+// A more saturated, darker shade of a color ("#ff8c00" orange -> a deep burnt orange). Already dark colors
+// (the tallest height class's purple) get lighter instead, or the change wouldn't show.
+const deeperColors = new Map();
+function deeperColor(hex) {
+  if (!deeperColors.has(hex)) {
+    const hsl = new THREE.Color(hex).getHSL({});
+    const lightness = hsl.l < 0.3 ? hsl.l + 0.2 : hsl.l * 0.7;
+    deeperColors.set(hex, `#${new THREE.Color().setHSL(hsl.h, Math.min(1, hsl.s * 1.2 + 0.1), lightness).getHexString()}`);
+  }
+  return deeperColors.get(hex);
+}
+
+// "Color by" and Min. floors together: Min. floors is a filter on top of the choice. Only buildings with enough
+// floors keep the choice's color (orange when the choice is None); the rest stay plain. (BUG-001: it used to
+// replace the choice, so "Residential" + 13 floors also turned offices and courthouses orange.)
+function choiceColor(row) {
+  if (minFloors > 0 && !meetsMinFloors(row)) return STYLE.buildingColor;
+  if (minFloors > 0 && colorChoice === "None") return STYLE.groupColor;
   return COLOR_CHOICES[colorChoice].color(row);
 }
 
@@ -440,7 +472,9 @@ function rowButton(row, text) {
 
 function updateLegend() {
   const item = ([label, color]) => el("div", {}, swatch(color), label);
-  const legend = minFloors > 0 ? [[`${minFloors} or more floors`, STYLE.groupColor]] : COLOR_CHOICES[colorChoice].legend;
+  const legend = minFloors === 0 ? COLOR_CHOICES[colorChoice].legend
+    : colorChoice === "None" ? [[`${minFloors} or more floors`, STYLE.groupColor]]
+    : COLOR_CHOICES[colorChoice].legend.map(([label, color]) => [`${label}, ${minFloors}+ floors`, color]);
   $("legend").replaceChildren(...legend.map(item));
   // The future buildings' colors go under their checkbox (in Filters), only while they're shown.
   $("future-legend").replaceChildren(...($("future-box").checked ? Object.entries(FUTURE_STATUS_COLORS).map(item) : []));
@@ -477,7 +511,23 @@ function showInfo(row, extra = []) {
   if (!row) { info.style.display = "none"; return; }
   const close = el("button", { className: "close" }, "×");
   close.onclick = () => select(null);
-  info.replaceChildren(close, el("div", { className: "name" }, nameOf(row)),
+  if (!isBuilding(row)) {                    // a wall, dock or bridge: only what it is and where; nothing to save
+    const street = streetAddress(row);
+    info.replaceChildren(close, el("div", { className: "name" }, row.struct_type || "Structure"),
+      ...(street ? [el("div", { className: "small address" }, street)] : []));
+    info.style.display = "block";
+    return;
+  }
+  // The building's name, then its street address (what Copy address copies). About half the city's buildings
+  // have only an address for a name ("6 MARLBOROUGH ST"): their title is the address itself, with no second
+  // address line ("Unnamed building" only when there is no address at all).
+  const street = streetAddress(row);
+  const words = (text) => (text || "").toLowerCase().replace(/-/g, " ").split(/\s+/).filter(Boolean).sort().join(" ");
+  const nameIsAddress = /^\s*\d/.test(row.name || "") || (row.address && words(row.name) === words(row.address));
+  const named = row.name && !nameIsAddress;
+  const title = named ? row.name : street || "Unnamed building";
+  const addressLine = named && street ? [el("div", { className: "small address" }, street)] : [];
+  info.replaceChildren(close, el("div", { className: "name" + (named ? "" : " address") }, title), ...addressLine,
     ...buildingLines(row).map((line) => el("div", { className: "small" }, line)));
   // (Buildings with extra data, e.g. Ora Seaport, no longer list their "Building details" here: the apartment
   //  at a clicked spot and the website link are in the Spot panel.)
@@ -505,11 +555,12 @@ function websiteLinkElements(building) {
 }
 
 function select(row, extra = []) {
+  if (row && row.main) row = row.main;      // a click on a part of a building selects the whole building
   const previous = highlighted;
   highlighted = row;
-  for (const layer of world.layers) {
-    if ((previous && previous.layerRef === layer) || (row && row.layerRef === layer)) recolor(layer);
-  }
+  // The tiles of the old and the new building, with all their parts (a part can be in a neighbouring tile).
+  const layers = new Set([previous, row].filter(Boolean).flatMap((r) => [r, ...(r.parts || [])]).map((r) => r.layerRef));
+  for (const layer of world.layers) if (layers.has(layer)) recolor(layer);
   showInfo(row, extra);
   if (row) rememberRecent(row);
   render();
@@ -547,6 +598,9 @@ function goTo(row) {
 // ------------------------------------------------------------------ Notebook 6: search, colors, future
 
 const clean = (text) => text.split(/\s+/).filter(Boolean).join(" ").toLowerCase();
+// What search looks in: the name and the city's address for the building ("725 albany st"), kept apart by
+// " | " so a search can't run from one into the other.
+const searchText = (row) => clean([row.name, row.sam_address].filter(Boolean).join(" | "));
 
 function search(text) {
   const wanted = clean(text);
@@ -570,15 +624,16 @@ function setColorChoice(choice) {
   // Wall colors and roof photos stay on: facade.js gives them only to buildings still in the plain color,
   // so the ones this choice colors (e.g. Residential in orange) stand out and the rest keep their own look.
   for (const layer of world.layers) if (layer.kind === "current") recolor(layer);
-  const colored = choice === "Normal" ? 0
-    : currentRows.filter((row) => COLOR_CHOICES[choice].color(row) !== STYLE.buildingColor).length;
   updateLegend();
-  say(choice === "Normal" ? "" : `${colored.toLocaleString()} buildings colored`);
+  if (minFloors > 0) { sayColoredByFloors(); render(); return; }
+  const colored = choice === "None" ? 0
+    : currentRows.filter((row) => COLOR_CHOICES[choice].color(row) !== STYLE.buildingColor).length;
+  say(choice === "None" ? "" : `${colored.toLocaleString()} buildings colored`);
   render();
 }
 
 // --- Min. floors: today's buildings with at least this many floors are colored orange (0 = off); every other
-// building keeps its usual look. It wins over the "Color by" choice while it's on (layerColor).
+// building keeps its usual look. With a "Color by" choice it filters that choice instead (choiceColor).
 // Future buildings have no floor counts and keep their own colors.
 let minFloors = 0;
 // Only real buildings (as the "Color by" choices): bridges, docks and walls get floor counts estimated from
@@ -590,9 +645,13 @@ function setMinFloors(value) {
   $("floors-value").textContent = value ? String(value) : "off";
   for (const layer of world.layers) if (layer.kind === "current") recolor(layer);
   updateLegend();
-  const count = value ? currentRows.filter(meetsMinFloors).length : 0;
-  say(value ? `${count.toLocaleString()} buildings with ${value} or more floors` : "");
+  if (value) sayColoredByFloors(); else say("");
   render();
+}
+function sayColoredByFloors() {
+  const count = currentRows.filter((row) => choiceColor(row) !== STYLE.buildingColor).length;
+  const what = colorChoice === "None" ? "buildings" : `buildings (${colorChoice})`;
+  say(`${count.toLocaleString()} ${what} with ${minFloors} or more floors`);
 }
 $("floors-slider").addEventListener("input", (event) => setMinFloors(Number(event.target.value)));
 
@@ -625,13 +684,13 @@ $("color-menu").addEventListener("change", (event) => setColorChoice(event.targe
 $("future-box").addEventListener("change", (event) => setFutureVisible(event.target.checked));
 $("home-button").onclick = () => flyTo(STYLE.startView, false);
 $("overview-button").onclick = () => flyTo(STYLE.overviewView, false);
-// Clear: remove the spot with its view rays, sun rays and colored buildings, set "Color by" back to Normal
+// Clear: remove the spot with its view rays, sun rays and colored buildings, set "Color by" back to None
 // and Min. floors to off, and leave only the selected building. Pressed again (nothing else left): unselect the building too.
 $("clear-button").onclick = () => {
-  const colored = colorChoice !== "Normal", filtered = minFloors > 0;
-  if (colored) {                                                   // "Color by" back to Normal too
-    $("color-menu").value = "Normal";
-    setColorChoice("Normal");
+  const colored = colorChoice !== "None", filtered = minFloors > 0;
+  if (colored) {                                                   // "Color by" back to None too
+    $("color-menu").value = "None";
+    setColorChoice("None");
   }
   if (filtered) {                                                  // and Min. floors back to off
     $("floors-slider").value = 0;
@@ -988,11 +1047,10 @@ $("sun-button").onclick = () => {
 // ------------------------------------------------------------------ Notebook 8: labels, controls, saved places
 
 // What's drawn on top of the city: the notebook's DISPLAY (Step 6.4), changed by the controls (Step 8).
-const DISPLAY = { saved: true, streetNames: true, majorOnly: true, minStreetLengthFt: 300, tallest: 0 };
+const DISPLAY = { saved: true, streetNames: true, majorOnly: true, minStreetLengthFt: 300 };
 const LABEL_SETTINGS = {
   streetAboveFt: 3,           // street names sit just above the street (the notebook's 15 ft looked like floating)
   streetMaxDistanceFt: 9000,  // web only: farther street names are hidden, or the overview is a wall of text
-  tallestAboveFt: 30,         // tallest building names 30 ft above the roof (as the notebook)
   savedAboveFt: 8,            // a saved spot's label 8 ft above its ball (as annotations.add_annotation_markers)
   savedAboveRoofFt: 15,       // a saved building's label 15 ft above its roof
   savedColor: "#e0218a",      // magenta, so saved balls don't look like the red spot marker
@@ -1001,7 +1059,6 @@ const LABEL_SETTINGS = {
 };
 
 let streetLabels = [];        // [{ object, roadClass, lengthFt, behind }]
-let tallestLabels = [];       // CSS2DObjects
 
 function makeLabel(text, className, position, style = "") {
   const element = el("div", { className: `label ${className}` }, text);
@@ -1042,7 +1099,7 @@ function nameByNearestStreet(rows) {
     }
     if (!best) continue;
     row.name = `${row.struct_type || "Building"} near ${best.text.textContent}`;
-    row.searchName = clean(row.name);
+    row.searchName = searchText(row);
   }
 }
 
@@ -1162,19 +1219,6 @@ function hideRepeatedNames() {
     others.push([x, y]);
     kept.set(name, others);
   }
-}
-
-// --- tallest building names (Step 8)
-
-function updateTallestLabels() {
-  for (const object of tallestLabels) scene.remove(object);
-  const tallest = [...currentRows].filter((row) => row.height_ft != null)
-    .sort((a, b) => b.height_ft - a.height_ft).slice(0, DISPLAY.tallest);
-  tallestLabels = tallest.map((row) => {
-    const [xMin, yMin, , xMax, yMax, zMax] = row.box;
-    return makeLabel(nameOf(row), "tallest-label",
-      new THREE.Vector3((xMin + xMax) / 2, (yMin + yMax) / 2, zMax + LABEL_SETTINGS.tallestAboveFt));
-  });
 }
 
 // --- saved buildings and spots
@@ -1541,21 +1585,18 @@ function controlsChanged() {
   DISPLAY.streetNames = $("streets-box").checked;
   DISPLAY.majorOnly = $("major-box").checked;
   DISPLAY.minStreetLengthFt = Number($("length-slider").value);
-  DISPLAY.tallest = Number($("tallest-slider").value);
   $("length-value").textContent = `${DISPLAY.minStreetLengthFt.toLocaleString()} ft`;
-  $("tallest-value").textContent = DISPLAY.tallest ? String(DISPLAY.tallest) : "off";
   // The street options only matter while Street names is on.
   $("street-options").classList.toggle("off", !DISPLAY.streetNames);
   $("major-box").disabled = $("length-slider").disabled = !DISPLAY.streetNames;
   savedGroup.visible = DISPLAY.saved;
   for (const item of savedItems) if (item.label) item.label.visible = DISPLAY.saved;
-  if (tallestLabels.length !== DISPLAY.tallest) updateTallestLabels();
   for (const label of streetLabels) label.behind = false;          // re-checked once the controls settle
   lastHiddenCheck = "";                                            // (even if the camera hasn't moved)
   scheduleHiddenCheck();
   render();
 }
-for (const id of ["saved-box", "streets-box", "major-box", "length-slider", "tallest-slider"]) {
+for (const id of ["saved-box", "streets-box", "major-box", "length-slider"]) {
   $(id).addEventListener("input", controlsChanged);
 }
 // The Building details checkbox: drawn windows, wall colors and roof photos (facade.js) on or off.
@@ -1595,6 +1636,12 @@ renderer.domElement.addEventListener("pointerup", (event) => {
   const near = nearestSaved(hit.point);                          // a saved ball: the click lands on the wall behind it
   if (near) { openSaved(near, false); if (withMenu) showMenu(event.clientX, event.clientY, near.row); return; }
   const row = hit.layer.rows[hit.buildingNumber];
+  if (!isBuilding(row)) {                                        // a wall, dock or bridge: what it is, no spot
+    if (spot) clearSpot();
+    select(row);
+    if (withMenu) showMenu(event.clientX, event.clientY, row);
+    return;
+  }
   const description = setSpot(hit, row);
   if (!description && spot && spot.row !== row) clearSpot();     // a roof: don't leave the spot on the last building
   // The spot's words ("Floor 5 of 7 (estimated), south-facing") and apartment are in the panel on the right only.
@@ -1610,6 +1657,7 @@ renderer.domElement.addEventListener("dblclick", (event) => {
   const hit = pick(world, raycaster.ray);
   if (!hit || hit.terrain) return;
   const row = hit.layer.rows[hit.buildingNumber];
+  if (!isBuilding(row)) return;                                  // walls, docks, bridges get no spot
   if (spot && spot.row === row && spot.surfacePoint.distanceTo(hit.point) < 1) return;   // a wall: already set
   const description = nearestWallSpot(hit, row);
   if (!description) { say("Couldn't find a wall of this building near that point: click a wall instead."); return; }
@@ -1666,6 +1714,15 @@ function showMenu(x, y, row) {
     button.onclick = () => { if (!keepOpen) hideMenu(); action(); };
     return button;
   };
+  if (!isBuilding(row)) {                    // a wall, dock or bridge: no saving, notes or spot; just views and address
+    menu.replaceChildren(el("div", { className: "menu-title" }, row.struct_type || "Structure"),
+      item("View from top", () => { flyTo(topView(row)); say(nameOf(row)); }),
+      item("View from side", () => { flyTo(sideView(row)); say(nameOf(row)); }),
+      el("hr"),
+      item("Copy address", () => copyAddress(row), { enabled: Boolean(streetAddress(row)) }));
+    placeMenu(x, y);
+    return;
+  }
   menu.replaceChildren(
     el("div", { className: "menu-title" }, nameOf(row)),
     // Saved: the item shows ★ and removes it again (with a confirm).
@@ -1721,10 +1778,12 @@ function editNote(x, y, what, row) {
 
 // --- copy address
 
-// The city's building names are mostly addresses in capitals ("82 90 DARTMOUTH ST"): pick the first name
-// that starts with a number (a building's other names first, e.g. Ora's "899 Congress Street").
+// First the city's address points (SAM) inside the building, when export_web.py found one ("725 Albany St").
+// Else: the city's building names are mostly addresses in capitals ("82 90 DARTMOUTH ST"): pick the first name
+// that starts with a number (a building's other names first, e.g. Ora's "899 Congress Street"). A building
+// named otherwise ("BUMC - New Ambulatory Care Center") gets its parcel's address from the property records.
 function streetAddress(row) {
-  const names = [...(row.unitsData?.details?.also_known_as || []), row.catalogName, row.name];
+  const names = [row.sam_address, ...(row.unitsData?.details?.also_known_as || []), row.catalogName, row.name, row.address];
   let text = names.find((name) => /^\s*\d/.test(name || ""));
   if (!text) return null;
   // "680 - 696" or "82 90" -> "680-696", "82-90"; a range written high to low is turned around: "6 4" -> "4-6".
@@ -1849,8 +1908,24 @@ async function main() {
     const rowsByKey = new Map();
     for (const row of rows) {
       if (!row.name && row.address) row.name = row.address;          // unnamed in the catalog: its parcel's address
-      row.searchName = clean(row.name || "");
+      // Walls, docks and bridges have no floors: not the count estimated from their height, nor their parcel's.
+      if (row.struct_type && !isBuilding(row)) row.floor_count = row.floor_source = row.floors = null;
+      row.searchName = searchText(row);
       rowsByKey.set(`${row.layer}/${row.tile}/${row.index}`, row);
+    }
+    // Parts of one building (building_groups.csv, via part_of): each part points to its main model and the
+    // main model lists its parts, so a click on any part selects, colors and describes the whole building.
+    const currentById = new Map(rows.filter((row) => row.layer === "current").map((row) => [row.id, row]));
+    for (const row of rows) {
+      // (A wall is never part of a building: it stays a wall, grey and without saving.)
+      const main = row.layer === "current" && row.part_of && isBuilding(row) ? currentById.get(row.part_of) : null;
+      if (!main || main === row) continue;
+      row.main = main;
+      (main.parts ||= []).push(row);
+      // The whole building in one wall material (facade.js): a part's own property record can say otherwise
+      // (53 Beacon St, brick, drawn inside 52 Beacon St's concrete), which looked like two buildings.
+      row.material = main.material;
+      row.ext_finish = main.ext_finish;
     }
     currentRows = rows.filter((row) => row.layer === "current");
     $("floors-slider").max = Math.max(1, ...currentRows.map((row) => row.floor_count ?? 0));   // up to the tallest
@@ -1929,6 +2004,75 @@ function showHelp(open) {
 helpButton.onclick = () => showHelp(helpBox.style.display !== "block");
 $("help-close").onclick = () => showHelp(false);
 document.addEventListener("keydown", (event) => { if (event.key === "Escape") showHelp(false); });
+
+// --- for the bug tests (web/tests): only with ?test in the address, a few read-only looks into the page.
+if (new URLSearchParams(location.search).has("test")) {
+  const rowById = (id) => currentRows.find((row) => row.id === id) || null;
+  // The stored bytes are linear (rgb255): give back the page's own "#rrggbb" that was turned into them.
+  const hex = (layer, i) => {
+    const bytes = layer.buildingColors.subarray(i * 3, i * 3 + 3);
+    for (const [name, value] of colorCache) if (value.every((v, k) => v === bytes[k])) return name;
+    return `rgb(${[...bytes].join(",")})`;
+  };
+  window.cityTest = {
+    ready: () => !tilesLoading && currentRows.length > 0,
+    style: STYLE,
+    // Open a building's info box (as a click does) and give back what Copy address would copy.
+    selectByName: (name) => {
+      const named = currentRows.filter((r) => clean(r.name || "") === clean(name));
+      const row = named.find(isBuilding) || named[0];                 // walls carry their parcel's address as a name
+      if (!row) throw new Error(`no building named ${name}`);
+      select(row);
+      return addressText(row);
+    },
+    selectById: (id) => { select(rowById(id)); },
+    // The color the page gave each building (what goes to the graphics card), as "#rrggbb".
+    colors: () => {
+      const out = [];
+      for (const layer of world.layers) {
+        if (layer.kind !== "current") continue;
+        // A part of a building (building_groups.csv) is colored by its main model: report the main model's values.
+        layer.rows.forEach((row, i) => {
+          const b = row.main || row;
+          out.push({ id: row.id, name: row.name, land_use_code: b.land_use_code, land_use: b.land_use,
+            struct_type: row.struct_type, floor_count: b.floor_count, residential: isResidential(b), part: Boolean(row.main),
+            color: hex(layer, i) });
+        });
+      }
+      return out;
+    },
+    // Look at one building from several directions; for each, draw it and return the screen colors of the pixels
+    // where a click would land on that building (rays.js pick). The building should look the same in all of them.
+    sampleBuilding: (id, angles = [0, 25, 50, 75, 100, 135, 180, 225, 270, 315], step = 6) => {
+      const row = rowById(id);
+      if (!row) throw new Error(`no building ${id}`);
+      const gl = renderer.getContext();
+      const width = gl.drawingBufferWidth, height = gl.drawingBufferHeight;
+      const pixel = new Uint8Array(4);
+      const views = [];
+      for (const angle of angles) {
+        flight = null;
+        setView(buildingView(row, angle, 35));
+        camera.updateMatrixWorld();
+        renderer.render(scene, camera);                            // read back in the same task: still in the buffer
+        const samples = [];
+        for (let y = 0; y < height; y += step) {
+          for (let x = 0; x < width; x += step) {
+            const pointer = new THREE.Vector2((x + 0.5) / width * 2 - 1, (y + 0.5) / height * 2 - 1);
+            raycaster.setFromCamera(pointer, camera);
+            const hit = pick(world, raycaster.ray);
+            if (!hit || hit.terrain || hit.layer.rows[hit.buildingNumber] !== row) continue;
+            gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+            samples.push([pixel[0], pixel[1], pixel[2]]);
+          }
+        }
+        views.push({ angle, samples });
+      }
+      render();
+      return views;
+    },
+  };
+}
 
 main().catch((error) => {
   say(`Could not load the map: ${error.message}`);

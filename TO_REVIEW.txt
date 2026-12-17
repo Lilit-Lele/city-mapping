@@ -1,0 +1,66 @@
+THINGS TO REVIEW (Boston 3D map)                                      updated 2026-12-17
+================================
+
+Open the map at http://localhost:8000 (reload with Cmd+Shift+R if it looks unchanged).
+Tick [x] when done, and write your answer after "->".
+
+
+1. CHECK ON THE MAP
+-------------------
+[ ] Highlight: Residential also colors apartments over shops, public housing and dorms.
+[ ] A building with no name shows its address as the title (no more "Unnamed building").
+[ ] 52 Beacon St is one color and one material; 52 River St and 30 Garrison St are one building each.
+[ ] Walls are soft grey. Clicking one (even the small walls next to 52 Beacon St or 30 Garrison St)
+    says only "Wall" and its address, with no Save buttons.
+
+
+2. QUESTIONS ABOUT SPECIFIC BUILDINGS
+-------------------------------------
+[ ] 117 Myrtle St: the brown and white pieces inside it are separate models with their own parcels:
+      - 80 Revere St (90 ft, and a second 80 Revere St model of 109 ft)
+      - 76 Revere St (108 ft)
+    The 117 Myrtle St model covers a strip of several row houses (272 x 71 ft).
+    Should these pieces be grouped into 117 Myrtle St, or stay separate houses?
+    ->
+
+[ ] 53 Beacon St: grouped into 52 Beacon St because it sits entirely inside that model,
+    but it has its own parcel and address. Keep it grouped, or make it separate again?
+    ->
+
+[ ] 108 Beacon St: is the low brown block in front of it part of the same building?
+    ->
+
+
+3. DECISIONS
+------------
+[ ] "COMM MULTI-USE" (92 buildings): the city files these as commercial, so Residential
+    doesn't color them. Should they count as residential?
+    ->
+
+[ ] Small boxes like 71 Beacon St (looks like a roof sitting on the ground):
+    should I list these and hide them, and stop showing floors and home counts on tiny models?
+    ->
+
+[ ] Duplicates: go through data/duplicates_review.csv (384 pairs) and fill in the
+    "your_decision" column, or tell me a rule per category:
+      - same_building        24
+      - two_versions         27
+      - complex_model         9
+      - small_piece_inside  324
+    ->
+
+
+4. DOWNLOAD
+-----------
+[ ] Boston Buildings footprints dataset, into city-mapping/data/.
+    It's needed to split the whole-block models into separate houses:
+      45 Beacon St, 52 Beacon St, 101 Chestnut St, 88 Phillips St, 19 Marlborough St, 117 Myrtle St,
+      and the BUMC campus.
+
+
+5. OPTIONAL (just say yes or no)
+--------------------------------
+[ ] A CSV of the 202 buildings whose address changed after matching to the city's address list (SAM),
+    to spot-check.                                                        ->
+[ ] Move the tests out of web/ so they aren't uploaded when the site is deployed.      ->
+[ ] Move the block-model finder script into the project (it's only in a temporary folder now).  ->

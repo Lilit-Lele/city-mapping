@@ -39,7 +39,7 @@ import pandas as pd
 import pyvista as pv
 from PIL import Image
 
-from citymap import annotations, config, floors, loading, lookup, streets
+from citymap import addresses, annotations, config, floors, loading, lookup, streets
 
 OUT_DIR = Path(__file__).resolve().parent / "web" / "data"   # web_n6 uses the same files: --out web_n6/data
 
@@ -344,7 +344,44 @@ BUILDING_COLUMNS = {
     "com_units": "Com_Units",
     "material": "Material",
     "address": "Address",          # the parcel's street address (for buildings the catalog doesn't name)
+    "sam_address": "Sam_Address",  # the city's address points inside the building (citymap/addresses.py)
+    "part_of": "Part_Of",          # the main model of the building this model is a part of (building_groups.csv)
 }
+
+# Models that are parts of one building (e.g. a building modeled twice, or its low pieces): the page colors,
+# selects and describes them as their main model. One row per part: main_model_id, part_model_id, note.
+BUILDING_GROUPS_FILE = loading.DATA_DIR / "annotations" / "building_groups.csv"
+
+
+def building_groups(catalog):
+    """The main Model_ID of every catalog row that is a part of another building (building_groups.csv), else None."""
+    if not BUILDING_GROUPS_FILE.exists():
+        return [None] * len(catalog)
+    groups = pd.read_csv(BUILDING_GROUPS_FILE, dtype=str).dropna(subset=["main_model_id", "part_model_id"])
+    main_of = dict(zip(groups["part_model_id"].str.strip(), groups["main_model_id"].str.strip()))
+    print(f"Building groups: {len(main_of):,} parts joined to {len(set(main_of.values())):,} buildings")
+    return [main_of.get(model_id) for model_id in catalog["Model_ID"]]
+
+
+def sam_addresses(catalog, tiles):
+    """The SAM street address of every catalog row (citymap/addresses.py): "725 Albany St", or None (no address
+    point inside, the model covers a whole block or campus, or a future building, which has no outline yet).
+    Without the SAM file (data/live_street_address_management_sam_addresses.csv) every value is None."""
+    import find_duplicates                                    # its outlines(): every model seen from above
+
+    current = catalog_rows(catalog, loading.DEFAULT_STATUSES)
+    chosen, statistics = addresses.building_addresses(tiles, find_duplicates.outlines,
+                                                      current["Parcel_ID"].to_dict(), current["Name"].to_dict())
+    if statistics is None:
+        print(f"No SAM address file ({addresses.SAM_FILE.name}): buildings get no sam_address.")
+    else:
+        found = sum(1 for address, _ in chosen.values() if address)
+        print(f"SAM addresses: {found:,} of {statistics['models']:,} buildings; {statistics['points_in_area']:,} address "
+              f"points in the area, {statistics['points_in_area_on_no_building']:,} on no building")
+    by_id = {model_id: address for model_id, (address, _) in chosen.items()}
+    current_ids = set(current.index)
+    return [by_id.get(model_id) if model_id in current_ids and status in loading.DEFAULT_STATUSES else None
+            for model_id, status in zip(catalog["Model_ID"], catalog["Status"])]
 
 
 def parcel_address(catalog):
@@ -568,6 +605,8 @@ def export(tiles, out_dir=OUT_DIR, with_annotations=False, with_units=False):
     catalog = lookup.add_assessment(lookup.load_catalog(tiles), lookup.load_assessment())
     catalog["Material"] = facade_material(catalog)
     catalog["Address"] = parcel_address(catalog)
+    catalog["Sam_Address"] = sam_addresses(catalog, tiles)
+    catalog["Part_Of"] = building_groups(catalog)
     current_rows = catalog_rows(catalog, loading.DEFAULT_STATUSES)
     future_rows = catalog_rows(catalog, FUTURE_STATUSES)
     floor_data = floors.load_floor_data() if floors.FLOOR_COUNTS_FILE.exists() else None
@@ -670,6 +709,8 @@ def refresh_building_table(out_dir=OUT_DIR):
     catalog = lookup.add_assessment(lookup.load_catalog(tiles), lookup.load_assessment())
     catalog["Material"] = facade_material(catalog)
     catalog["Address"] = parcel_address(catalog)
+    catalog["Sam_Address"] = sam_addresses(catalog, tiles)
+    catalog["Part_Of"] = building_groups(catalog)
     rows_by_layer = {"current": catalog_rows(catalog, loading.DEFAULT_STATUSES), "future": catalog_rows(catalog, FUTURE_STATUSES)}
 
     catalog_columns = list(BUILDING_COLUMNS.values())[1:]
