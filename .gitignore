@@ -6,6 +6,10 @@ __pycache__/
 
 data/*/
 data/*.csv
+# ... except the ones holding hand-made decisions and research (not made again by any script)
+!data/building_sites.csv
+!data/duplicates_review.csv
+!data/block_models_review.csv
 data/*.pdf
 
 
@@ -16,9 +20,9 @@ notebooks/*
 notes/
 plan/
 learn/
-tests/
-/Users/lilit/.claude/city-mapping/TO_REVIEW.txt
+/tests/
+/TO_REVIEW.txt
 .wrangler/
 
-
-.wrangler/
+# Playwright output when it is run from web/ instead of web/tests/
+web/test-results/

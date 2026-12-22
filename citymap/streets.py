@@ -66,35 +66,79 @@ def fetch_json(url, attempts=5):
             time.sleep(2 * attempt)                    # wait a little longer each time
 
 
-def fetch_street_features(box):
-    """Ask the city's service for every segment touching the box. Out: a list of GeoJSON features.
+def service_field_names():
+    """The service's own spelling of the field names: {"SEGMENT_ID": "segment_id", ...}.
+    The city renamed them to lowercase in 2026; older downloads have them in capitals."""
+    info = fetch_json(SERVICE_URL.rsplit("/query", 1)[0] + "?f=json")
+    return {field["name"].upper(): field["name"] for field in info["fields"]}
 
-    The service answers in pages of up to 2,000 segments; we ask again with resultOffset until done.
+
+def fetch_street_features(box):
+    """Ask the city's service for every segment touching the box. Out: a list of GeoJSON features, with the
+    property names in capitals (FIELDS), whatever the service's spelling.
+
+    The service answers in pages of up to 2,000 segments; we ask again with resultOffset until we have as
+    many as it counts in the box. Raises RuntimeError if the pages don't add up (nothing is saved then).
     """
-    features = []
-    while True:
-        query = {"where": "1=1", "geometry": ",".join(f"{v:.0f}" for v in box),
-                 "geometryType": "esriGeometryEnvelope", "inSR": 2249, "spatialRel": "esriSpatialRelIntersects",
-                 "outFields": ",".join(FIELDS), "outSR": 2249, "orderByFields": "OBJECTID",
+    names = service_field_names()
+    missing = [field for field in FIELDS + ["OBJECTID"] if field not in names]
+    if missing:
+        raise RuntimeError(f"the street service has no field(s) {', '.join(missing)} any more")
+    area = {"where": "1=1", "geometry": ",".join(f"{v:.0f}" for v in box), "geometryType": "esriGeometryEnvelope",
+            "inSR": 2249, "spatialRel": "esriSpatialRelIntersects"}
+    expected = fetch_json(SERVICE_URL + "?" + urllib.parse.urlencode({**area, "returnCountOnly": "true", "f": "json"}))["count"]
+    by_id = {}                                         # pages can overlap a little: keep each segment once
+    offset = 0
+    while len(by_id) < expected:
+        query = {**area, "outFields": ",".join(names[field] for field in FIELDS + ["OBJECTID"]), "outSR": 2249,
+                 "orderByFields": names["OBJECTID"],
                  "geometryPrecision": 1,                       # coordinates to 0.1 ft: smaller download
-                 "resultOffset": len(features), "resultRecordCount": PAGE_SIZE, "f": "geojson"}
-        page = fetch_json(SERVICE_URL + "?" + urllib.parse.urlencode(query))
-        features.extend(page["features"])
-        if len(page["features"]) < PAGE_SIZE:          # a page that isn't full is the last one
-            return features
+                 "resultOffset": offset, "resultRecordCount": PAGE_SIZE, "f": "geojson"}
+        page = fetch_json(SERVICE_URL + "?" + urllib.parse.urlencode(query))["features"]
+        if not page:
+            break
+        offset += len(page)
+        for feature in page:
+            properties = {key.upper(): value for key, value in feature["properties"].items()}
+            feature["properties"] = {field: properties.get(field) for field in FIELDS}
+            by_id[properties["OBJECTID"]] = feature
+    if len(by_id) != expected:
+        raise RuntimeError(f"got {len(by_id):,} different street segments, the service counts {expected:,}")
+    return list(by_id.values())
 
 
 def download_streets(tile_names, margin_ft=500.0):
     """Download the segments around the tiles and save them as data/streets/street_segments.geojson.
 
-    Out: the number of segments. Only needed once (or to refresh the data).
+    Out: the number of segments. Needed again when tiles are added (export_web.py does it: covers_tiles).
     """
-    features = fetch_street_features(download_box(tile_names, margin_ft))
+    box = download_box(tile_names, margin_ft)
+    features = fetch_street_features(box)
     STREETS_DIR.mkdir(parents=True, exist_ok=True)
     collection = {"type": "FeatureCollection", "crs": {"type": "name", "properties": {"name": "EPSG:2249"}},
-                  "source": DATASET_PAGE, "license": "ODC PDDL (public domain)", "features": features}
+                  "source": DATASET_PAGE, "license": "ODC PDDL (public domain)",
+                  "box": [round(value, 1) for value in box], "features": features}
     STREETS_FILE.write_text(json.dumps(collection), encoding="utf-8")
     return len(features)
+
+
+def covers_tiles(tile_names, margin_ft=500.0):
+    """True if the saved file has the streets of all these tiles (False without a file).
+
+    Files saved by download_streets record the box they were asked for. For an older file without it, the
+    box around its segments is used: segments touching the box reach past it, so a tile whose whole square
+    is inside counts as covered."""
+    if not STREETS_FILE.exists():
+        return False
+    collection = json.loads(STREETS_FILE.read_text(encoding="utf-8"))
+    needed = download_box(tile_names, margin_ft if "box" in collection else 0.0)
+    if "box" in collection:
+        have = collection["box"]
+    else:
+        lines = shapely.from_geojson(json.dumps({"type": "GeometryCollection",
+                                                 "geometries": [f["geometry"] for f in collection["features"] if f.get("geometry")]}))
+        have = shapely.bounds(lines)
+    return have[0] <= needed[0] and have[1] <= needed[1] and have[2] >= needed[2] and have[3] >= needed[3]
 
 
 # ---------------------------------------------------------------- read and convert (Step 7)
@@ -125,7 +169,8 @@ def segments_from_features(features):
     """GeoJSON features -> a table: segment_id, name, road_class, cfcc, line (shapely, view coordinates)."""
     rows = []
     for feature in features:
-        geometry, properties = feature["geometry"], feature["properties"]
+        geometry = feature["geometry"]
+        properties = {key.upper(): value for key, value in feature["properties"].items()}   # any spelling
         if geometry is None:
             continue
         parts = geometry["coordinates"] if geometry["type"] == "MultiLineString" else [geometry["coordinates"]]
@@ -160,7 +205,10 @@ def join_streets(segments):
 # ---------------------------------------------------------------- label positions (Step 7)
 
 def terrain_height(tiles, x, y):
-    """Ground elevation at (x, y) in view coordinates: a ray straight down onto the terrain. None if no terrain."""
+    """Ground elevation at (x, y) in view coordinates: a ray straight down onto the terrain. None if no terrain.
+    tiles: {tile: {"terrain": mesh}}, or a function (x, y) -> height or None (export_web.py's terrain grids)."""
+    if callable(tiles):
+        return tiles(x, y)
     for parts in tiles.values():
         x_min, x_max, y_min, y_max = parts["terrain"].bounds[:4]
         if x_min <= x <= x_max and y_min <= y <= y_max:

@@ -1,189 +1,2569 @@
 {
  "units": "feet; Z up; x east, y north; centered on loading.GLOBAL_ORIGIN",
+ "no_data": [
+  {
+   "name": "nodata_-1_9",
+   "town": "Needham",
+   "image": "tiles/nodata_-1_9.jpg",
+   "bounds": [
+    -52500.0,
+    -47500.0,
+    -32500.0,
+    -27500.0
+   ],
+   "ground_ft": 86.6
+  },
+  {
+   "name": "nodata_-1_10",
+   "town": "Needham",
+   "image": "tiles/nodata_-1_10.jpg",
+   "bounds": [
+    -52500.0,
+    -47500.0,
+    -37500.0,
+    -32500.0
+   ],
+   "ground_ft": 86.6
+  },
+  {
+   "name": "nodata_-1_11",
+   "town": "Dedham",
+   "image": "tiles/nodata_-1_11.jpg",
+   "bounds": [
+    -52500.0,
+    -47500.0,
+    -42500.0,
+    -37500.0
+   ],
+   "ground_ft": 86.6
+  },
+  {
+   "name": "nodata_0_3",
+   "town": "Watertown",
+   "image": "tiles/nodata_0_3.jpg",
+   "bounds": [
+    -47500.0,
+    -42500.0,
+    -2500.0,
+    2500.0
+   ],
+   "ground_ft": 47.6
+  },
+  {
+   "name": "nodata_0_4",
+   "town": "Newton",
+   "image": "tiles/nodata_0_4.jpg",
+   "bounds": [
+    -47500.0,
+    -42500.0,
+    -7500.0,
+    -2500.0
+   ],
+   "ground_ft": 108.6
+  },
+  {
+   "name": "nodata_0_5",
+   "town": "Newton",
+   "image": "tiles/nodata_0_5.jpg",
+   "bounds": [
+    -47500.0,
+    -42500.0,
+    -12500.0,
+    -7500.0
+   ],
+   "ground_ft": 169.7
+  },
+  {
+   "name": "nodata_0_6",
+   "town": "Newton",
+   "image": "tiles/nodata_0_6.jpg",
+   "bounds": [
+    -47500.0,
+    -42500.0,
+    -17500.0,
+    -12500.0
+   ],
+   "ground_ft": 180.6
+  },
+  {
+   "name": "nodata_0_7",
+   "town": "Newton",
+   "image": "tiles/nodata_0_7.jpg",
+   "bounds": [
+    -47500.0,
+    -42500.0,
+    -22500.0,
+    -17500.0
+   ],
+   "ground_ft": 169.1
+  },
+  {
+   "name": "nodata_0_8",
+   "town": "Newton",
+   "image": "tiles/nodata_0_8.jpg",
+   "bounds": [
+    -47500.0,
+    -42500.0,
+    -27500.0,
+    -22500.0
+   ],
+   "ground_ft": 127.3
+  },
+  {
+   "name": "nodata_0_9",
+   "town": "Newton",
+   "image": "tiles/nodata_0_9.jpg",
+   "bounds": [
+    -47500.0,
+    -42500.0,
+    -32500.0,
+    -27500.0
+   ],
+   "ground_ft": 104.2
+  },
+  {
+   "name": "nodata_0_11",
+   "town": "Dedham",
+   "image": "tiles/nodata_0_11.jpg",
+   "bounds": [
+    -47500.0,
+    -42500.0,
+    -42500.0,
+    -37500.0
+   ],
+   "ground_ft": 91.8
+  },
+  {
+   "name": "nodata_0_12",
+   "town": "Dedham",
+   "image": "tiles/nodata_0_12.jpg",
+   "bounds": [
+    -47500.0,
+    -42500.0,
+    -47500.0,
+    -42500.0
+   ],
+   "ground_ft": 91.8
+  },
+  {
+   "name": "nodata_1_3",
+   "town": "Watertown",
+   "image": "tiles/nodata_1_3.jpg",
+   "bounds": [
+    -42500.0,
+    -37500.0,
+    -2500.0,
+    2500.0
+   ],
+   "ground_ft": 39.1
+  },
+  {
+   "name": "nodata_1_7",
+   "town": "Newton",
+   "image": "tiles/nodata_1_7.jpg",
+   "bounds": [
+    -42500.0,
+    -37500.0,
+    -22500.0,
+    -17500.0
+   ],
+   "ground_ft": 169.7
+  },
+  {
+   "name": "nodata_1_12",
+   "town": "Dedham",
+   "image": "tiles/nodata_1_12.jpg",
+   "bounds": [
+    -42500.0,
+    -37500.0,
+    -47500.0,
+    -42500.0
+   ],
+   "ground_ft": 104.2
+  },
+  {
+   "name": "nodata_2_2",
+   "town": "Belmont",
+   "image": "tiles/nodata_2_2.jpg",
+   "bounds": [
+    -37500.0,
+    -32500.0,
+    2500.0,
+    7500.0
+   ],
+   "ground_ft": 19.4
+  },
+  {
+   "name": "nodata_2_3",
+   "town": "Watertown",
+   "image": "tiles/nodata_2_3.jpg",
+   "bounds": [
+    -37500.0,
+    -32500.0,
+    -2500.0,
+    2500.0
+   ],
+   "ground_ft": 28.5
+  },
+  {
+   "name": "nodata_2_7",
+   "town": "Brookline",
+   "image": "tiles/nodata_2_7.jpg",
+   "bounds": [
+    -37500.0,
+    -32500.0,
+    -22500.0,
+    -17500.0
+   ],
+   "ground_ft": 170.2
+  },
+  {
+   "name": "nodata_2_12",
+   "town": "Dedham",
+   "image": "tiles/nodata_2_12.jpg",
+   "bounds": [
+    -37500.0,
+    -32500.0,
+    -47500.0,
+    -42500.0
+   ],
+   "ground_ft": 91.8
+  },
+  {
+   "name": "nodata_2_13",
+   "town": "Dedham",
+   "image": "tiles/nodata_2_13.jpg",
+   "bounds": [
+    -37500.0,
+    -32500.0,
+    -52500.0,
+    -47500.0
+   ],
+   "ground_ft": 68.2
+  },
+  {
+   "name": "nodata_2_14",
+   "town": "Dedham",
+   "image": "tiles/nodata_2_14.jpg",
+   "bounds": [
+    -37500.0,
+    -32500.0,
+    -57500.0,
+    -52500.0
+   ],
+   "ground_ft": 62.7
+  },
+  {
+   "name": "nodata_3_2",
+   "town": "Cambridge",
+   "image": "tiles/nodata_3_2.jpg",
+   "bounds": [
+    -32500.0,
+    -27500.0,
+    2500.0,
+    7500.0
+   ],
+   "ground_ft": 15.6
+  },
+  {
+   "name": "nodata_3_14",
+   "town": "Canton",
+   "image": "tiles/nodata_3_14.jpg",
+   "bounds": [
+    -32500.0,
+    -27500.0,
+    -57500.0,
+    -52500.0
+   ],
+   "ground_ft": 62.0
+  },
+  {
+   "name": "nodata_4_2",
+   "town": "Cambridge",
+   "image": "tiles/nodata_4_2.jpg",
+   "bounds": [
+    -27500.0,
+    -22500.0,
+    2500.0,
+    7500.0
+   ],
+   "ground_ft": 15.6
+  },
+  {
+   "name": "nodata_4_14",
+   "town": "Milton",
+   "image": "tiles/nodata_4_14.jpg",
+   "bounds": [
+    -27500.0,
+    -22500.0,
+    -57500.0,
+    -52500.0
+   ],
+   "ground_ft": 62.0
+  },
+  {
+   "name": "nodata_5_1",
+   "town": "Somerville",
+   "image": "tiles/nodata_5_1.jpg",
+   "bounds": [
+    -22500.0,
+    -17500.0,
+    7500.0,
+    12500.0
+   ],
+   "ground_ft": 20.5
+  },
+  {
+   "name": "nodata_5_2",
+   "town": "Somerville",
+   "image": "tiles/nodata_5_2.jpg",
+   "bounds": [
+    -22500.0,
+    -17500.0,
+    2500.0,
+    7500.0
+   ],
+   "ground_ft": 16.2
+  },
+  {
+   "name": "nodata_5_3",
+   "town": "Cambridge",
+   "image": "tiles/nodata_5_3.jpg",
+   "bounds": [
+    -22500.0,
+    -17500.0,
+    -2500.0,
+    2500.0
+   ],
+   "ground_ft": 11.9
+  },
+  {
+   "name": "nodata_5_13",
+   "town": "Milton",
+   "image": "tiles/nodata_5_13.jpg",
+   "bounds": [
+    -22500.0,
+    -17500.0,
+    -52500.0,
+    -47500.0
+   ],
+   "ground_ft": 79.7
+  },
+  {
+   "name": "nodata_5_14",
+   "town": "Milton",
+   "image": "tiles/nodata_5_14.jpg",
+   "bounds": [
+    -22500.0,
+    -17500.0,
+    -57500.0,
+    -52500.0
+   ],
+   "ground_ft": 61.4
+  },
+  {
+   "name": "nodata_6_1",
+   "town": "Somerville",
+   "image": "tiles/nodata_6_1.jpg",
+   "bounds": [
+    -17500.0,
+    -12500.0,
+    7500.0,
+    12500.0
+   ],
+   "ground_ft": 15.3
+  },
+  {
+   "name": "nodata_6_3",
+   "town": "Cambridge",
+   "image": "tiles/nodata_6_3.jpg",
+   "bounds": [
+    -17500.0,
+    -12500.0,
+    -2500.0,
+    2500.0
+   ],
+   "ground_ft": 10.7
+  },
+  {
+   "name": "nodata_6_12",
+   "town": "Milton",
+   "image": "tiles/nodata_6_12.jpg",
+   "bounds": [
+    -17500.0,
+    -12500.0,
+    -47500.0,
+    -42500.0
+   ],
+   "ground_ft": 55.6
+  },
+  {
+   "name": "nodata_6_13",
+   "town": "Milton",
+   "image": "tiles/nodata_6_13.jpg",
+   "bounds": [
+    -17500.0,
+    -12500.0,
+    -52500.0,
+    -47500.0
+   ],
+   "ground_ft": 80.3
+  },
+  {
+   "name": "nodata_7_1",
+   "town": "Everett",
+   "image": "tiles/nodata_7_1.jpg",
+   "bounds": [
+    -12500.0,
+    -7500.0,
+    7500.0,
+    12500.0
+   ],
+   "ground_ft": 10.2
+  },
+  {
+   "name": "nodata_7_12",
+   "town": "Milton",
+   "image": "tiles/nodata_7_12.jpg",
+   "bounds": [
+    -12500.0,
+    -7500.0,
+    -47500.0,
+    -42500.0
+   ],
+   "ground_ft": 52.6
+  },
+  {
+   "name": "nodata_8_1",
+   "town": "Everett",
+   "image": "tiles/nodata_8_1.jpg",
+   "bounds": [
+    -7500.0,
+    -2500.0,
+    7500.0,
+    12500.0
+   ],
+   "ground_ft": 10.2
+  },
+  {
+   "name": "nodata_8_11",
+   "town": "Milton",
+   "image": "tiles/nodata_8_11.jpg",
+   "bounds": [
+    -7500.0,
+    -2500.0,
+    -42500.0,
+    -37500.0
+   ],
+   "ground_ft": 33.5
+  },
+  {
+   "name": "nodata_8_12",
+   "town": "Quincy",
+   "image": "tiles/nodata_8_12.jpg",
+   "bounds": [
+    -7500.0,
+    -2500.0,
+    -47500.0,
+    -42500.0
+   ],
+   "ground_ft": 58.0
+  },
+  {
+   "name": "nodata_9_0",
+   "town": "Revere",
+   "image": "tiles/nodata_9_0.jpg",
+   "bounds": [
+    -2500.0,
+    2500.0,
+    12500.0,
+    17500.0
+   ],
+   "ground_ft": 10.4
+  },
+  {
+   "name": "nodata_9_1",
+   "town": "Chelsea",
+   "image": "tiles/nodata_9_1.jpg",
+   "bounds": [
+    -2500.0,
+    2500.0,
+    7500.0,
+    12500.0
+   ],
+   "ground_ft": 9.6
+  },
+  {
+   "name": "nodata_9_8",
+   "town": "Quincy",
+   "image": "tiles/nodata_9_8.jpg",
+   "bounds": [
+    -2500.0,
+    2500.0,
+    -27500.0,
+    -22500.0
+   ],
+   "ground_ft": 6.3
+  },
+  {
+   "name": "nodata_9_10",
+   "town": "Quincy",
+   "image": "tiles/nodata_9_10.jpg",
+   "bounds": [
+    -2500.0,
+    2500.0,
+    -37500.0,
+    -32500.0
+   ],
+   "ground_ft": 8.8
+  },
+  {
+   "name": "nodata_9_11",
+   "town": "Quincy",
+   "image": "tiles/nodata_9_11.jpg",
+   "bounds": [
+    -2500.0,
+    2500.0,
+    -42500.0,
+    -37500.0
+   ],
+   "ground_ft": 8.8
+  },
+  {
+   "name": "nodata_10_0",
+   "town": "Revere",
+   "image": "tiles/nodata_10_0.jpg",
+   "bounds": [
+    2500.0,
+    7500.0,
+    12500.0,
+    17500.0
+   ],
+   "ground_ft": 9.1
+  },
+  {
+   "name": "nodata_10_8",
+   "town": "Quincy",
+   "image": "tiles/nodata_10_8.jpg",
+   "bounds": [
+    2500.0,
+    7500.0,
+    -27500.0,
+    -22500.0
+   ],
+   "ground_ft": -2.0
+  },
+  {
+   "name": "nodata_10_9",
+   "town": "Quincy",
+   "image": "tiles/nodata_10_9.jpg",
+   "bounds": [
+    2500.0,
+    7500.0,
+    -32500.0,
+    -27500.0
+   ],
+   "ground_ft": 6.9
+  },
+  {
+   "name": "nodata_10_10",
+   "town": "Quincy",
+   "image": "tiles/nodata_10_10.jpg",
+   "bounds": [
+    2500.0,
+    7500.0,
+    -37500.0,
+    -32500.0
+   ],
+   "ground_ft": 6.9
+  },
+  {
+   "name": "nodata_11_0",
+   "town": "Revere",
+   "image": "tiles/nodata_11_0.jpg",
+   "bounds": [
+    7500.0,
+    12500.0,
+    12500.0,
+    17500.0
+   ],
+   "ground_ft": 9.1
+  },
+  {
+   "name": "nodata_11_3",
+   "town": "Winthrop",
+   "image": "tiles/nodata_11_3.jpg",
+   "bounds": [
+    7500.0,
+    12500.0,
+    -2500.0,
+    2500.0
+   ],
+   "ground_ft": 7.4
+  },
+  {
+   "name": "nodata_11_5",
+   "town": null,
+   "image": "tiles/nodata_11_5.jpg",
+   "bounds": [
+    7500.0,
+    12500.0,
+    -12500.0,
+    -7500.0
+   ],
+   "ground_ft": -1.3
+  },
+  {
+   "name": "nodata_11_8",
+   "town": "Quincy",
+   "image": "tiles/nodata_11_8.jpg",
+   "bounds": [
+    7500.0,
+    12500.0,
+    -27500.0,
+    -22500.0
+   ],
+   "ground_ft": -3.8
+  },
+  {
+   "name": "nodata_12_0",
+   "town": null,
+   "image": "tiles/nodata_12_0.jpg",
+   "bounds": [
+    12500.0,
+    17500.0,
+    12500.0,
+    17500.0
+   ],
+   "ground_ft": 7.8
+  },
+  {
+   "name": "nodata_12_1",
+   "town": null,
+   "image": "tiles/nodata_12_1.jpg",
+   "bounds": [
+    12500.0,
+    17500.0,
+    7500.0,
+    12500.0
+   ],
+   "ground_ft": 7.0
+  },
+  {
+   "name": "nodata_12_2",
+   "town": "Winthrop",
+   "image": "tiles/nodata_12_2.jpg",
+   "bounds": [
+    12500.0,
+    17500.0,
+    2500.0,
+    7500.0
+   ],
+   "ground_ft": 7.0
+  },
+  {
+   "name": "nodata_12_3",
+   "town": "Winthrop",
+   "image": "tiles/nodata_12_3.jpg",
+   "bounds": [
+    12500.0,
+    17500.0,
+    -2500.0,
+    2500.0
+   ],
+   "ground_ft": 0.0
+  },
+  {
+   "name": "nodata_12_5",
+   "town": null,
+   "image": "tiles/nodata_12_5.jpg",
+   "bounds": [
+    12500.0,
+    17500.0,
+    -12500.0,
+    -7500.0
+   ],
+   "ground_ft": -2.9
+  },
+  {
+   "name": "nodata_12_8",
+   "town": null,
+   "image": "tiles/nodata_12_8.jpg",
+   "bounds": [
+    12500.0,
+    17500.0,
+    -27500.0,
+    -22500.0
+   ],
+   "ground_ft": -3.8
+  },
+  {
+   "name": "nodata_13_3",
+   "town": null,
+   "image": "tiles/nodata_13_3.jpg",
+   "bounds": [
+    17500.0,
+    22500.0,
+    -2500.0,
+    2500.0
+   ],
+   "ground_ft": -0.7
+  },
+  {
+   "name": "nodata_13_8",
+   "town": null,
+   "image": "tiles/nodata_13_8.jpg",
+   "bounds": [
+    17500.0,
+    22500.0,
+    -27500.0,
+    -22500.0
+   ],
+   "ground_ft": -2.5
+  },
+  {
+   "name": "nodata_14_3",
+   "town": null,
+   "image": "tiles/nodata_14_3.jpg",
+   "bounds": [
+    22500.0,
+    27500.0,
+    -2500.0,
+    2500.0
+   ],
+   "ground_ft": 0.0
+  },
+  {
+   "name": "nodata_14_4",
+   "town": null,
+   "image": "tiles/nodata_14_4.jpg",
+   "bounds": [
+    22500.0,
+    27500.0,
+    -7500.0,
+    -2500.0
+   ],
+   "ground_ft": -1.4
+  },
+  {
+   "name": "nodata_14_5",
+   "town": null,
+   "image": "tiles/nodata_14_5.jpg",
+   "bounds": [
+    22500.0,
+    27500.0,
+    -12500.0,
+    -7500.0
+   ],
+   "ground_ft": -3.3
+  },
+  {
+   "name": "nodata_14_8",
+   "town": "Hull",
+   "image": "tiles/nodata_14_8.jpg",
+   "bounds": [
+    22500.0,
+    27500.0,
+    -27500.0,
+    -22500.0
+   ],
+   "ground_ft": -2.2
+  },
+  {
+   "name": "nodata_15_5",
+   "town": null,
+   "image": "tiles/nodata_15_5.jpg",
+   "bounds": [
+    27500.0,
+    32500.0,
+    -12500.0,
+    -7500.0
+   ],
+   "ground_ft": -4.2
+  },
+  {
+   "name": "nodata_15_6",
+   "town": "Boston",
+   "image": "tiles/nodata_15_6.jpg",
+   "bounds": [
+    27500.0,
+    32500.0,
+    -17500.0,
+    -12500.0
+   ],
+   "ground_ft": -3.0
+  },
+  {
+   "name": "nodata_15_7",
+   "town": null,
+   "image": "tiles/nodata_15_7.jpg",
+   "bounds": [
+    27500.0,
+    32500.0,
+    -22500.0,
+    -17500.0
+   ],
+   "ground_ft": -3.0
+  },
+  {
+   "name": "nodata_15_8",
+   "town": "Hull",
+   "image": "tiles/nodata_15_8.jpg",
+   "bounds": [
+    27500.0,
+    32500.0,
+    -27500.0,
+    -22500.0
+   ],
+   "ground_ft": -1.9
+  }
+ ],
+ "credits": [
+  "Aerial photos outside Boston: MassGIS 2023 orthoimagery"
+ ],
  "texture_size": 2048,
+ "tile_size": 5000.0,
+ "max_floor_count": 62,
+ "search": "search.json",
  "tiles": [
+  {
+   "name": "BOS_K_1",
+   "file": "tiles/BOS_K_1.bin.gz",
+   "future_file": "tiles/BOS_K_1_future.bin.gz",
+   "photo": "tiles/BOS_K_1.jpg",
+   "table": "tiles/BOS_K_1.json",
+   "bounds": [
+    2500.0,
+    7500.0,
+    7500.0,
+    12500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_K_1_thumb.jpg",
+   "ground_ft": 10.4
+  },
+  {
+   "name": "BOS_L_1",
+   "file": "tiles/BOS_L_1.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_L_1.jpg",
+   "table": "tiles/BOS_L_1.json",
+   "bounds": [
+    7500.0,
+    12500.0,
+    7500.0,
+    12500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_L_1_thumb.jpg",
+   "ground_ft": 7.8
+  },
+  {
+   "name": "BOS_G_2",
+   "file": "tiles/BOS_G_2.bin.gz",
+   "future_file": "tiles/BOS_G_2_future.bin.gz",
+   "photo": "tiles/BOS_G_2.jpg",
+   "table": "tiles/BOS_G_2.json",
+   "bounds": [
+    -17500.0,
+    -12500.0,
+    2500.0,
+    7500.0
+   ],
+   "dropped": [
+    "BOS-31JPT-5PA77-O0N2T",
+    "BOS-LBLY9-UUNIK-P6J1F"
+   ],
+   "thumb": "tiles/BOS_G_2_thumb.jpg",
+   "ground_ft": 20.5
+  },
+  {
+   "name": "BOS_H_2",
+   "file": "tiles/BOS_H_2.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_H_2.jpg",
+   "table": "tiles/BOS_H_2.json",
+   "bounds": [
+    -12500.0,
+    -7500.0,
+    2500.0,
+    7500.0
+   ],
+   "dropped": [
+    "BOS-A6V6M-85L6H-74QLW"
+   ],
+   "thumb": "tiles/BOS_H_2_thumb.jpg",
+   "ground_ft": 10.2
+  },
+  {
+   "name": "BOS_I_2",
+   "file": "tiles/BOS_I_2.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_I_2.jpg",
+   "table": "tiles/BOS_I_2.json",
+   "bounds": [
+    -7500.0,
+    -2500.0,
+    2500.0,
+    7500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_I_2_thumb.jpg",
+   "ground_ft": 8.4
+  },
+  {
+   "name": "BOS_J_2",
+   "file": "tiles/BOS_J_2.bin.gz",
+   "future_file": "tiles/BOS_J_2_future.bin.gz",
+   "photo": "tiles/BOS_J_2.jpg",
+   "table": "tiles/BOS_J_2.json",
+   "bounds": [
+    -2500.0,
+    2500.0,
+    2500.0,
+    7500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_J_2_thumb.jpg",
+   "ground_ft": 12.5
+  },
+  {
+   "name": "BOS_K_2",
+   "file": "tiles/BOS_K_2.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_K_2.jpg",
+   "table": "tiles/BOS_K_2.json",
+   "bounds": [
+    2500.0,
+    7500.0,
+    2500.0,
+    7500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_K_2_thumb.jpg",
+   "ground_ft": 8.7
+  },
+  {
+   "name": "BOS_L_2",
+   "file": "tiles/BOS_L_2.bin.gz",
+   "future_file": "tiles/BOS_L_2_future.bin.gz",
+   "photo": "tiles/BOS_L_2.jpg",
+   "table": "tiles/BOS_L_2.json",
+   "bounds": [
+    7500.0,
+    12500.0,
+    2500.0,
+    7500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_L_2_thumb.jpg",
+   "ground_ft": 6.2
+  },
+  {
+   "name": "BOS_D_3",
+   "file": "tiles/BOS_D_3.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_D_3.jpg",
+   "table": "tiles/BOS_D_3.json",
+   "bounds": [
+    -32500.0,
+    -27500.0,
+    -2500.0,
+    2500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_D_3_thumb.jpg",
+   "ground_ft": 19.4
+  },
+  {
+   "name": "BOS_E_3",
+   "file": "tiles/BOS_E_3.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_E_3.jpg",
+   "table": "tiles/BOS_E_3.json",
+   "bounds": [
+    -27500.0,
+    -22500.0,
+    -2500.0,
+    2500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_E_3_thumb.jpg",
+   "ground_ft": 11.9
+  },
+  {
+   "name": "BOS_H_3",
+   "file": "tiles/BOS_H_3.bin.gz",
+   "future_file": "tiles/BOS_H_3_future.bin.gz",
+   "photo": "tiles/BOS_H_3.jpg",
+   "table": "tiles/BOS_H_3.json",
+   "bounds": [
+    -12500.0,
+    -7500.0,
+    -2500.0,
+    2500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_H_3_thumb.jpg",
+   "ground_ft": 11.1
+  },
+  {
+   "name": "BOS_I_3",
+   "file": "tiles/BOS_I_3.bin.gz",
+   "future_file": "tiles/BOS_I_3_future.bin.gz",
+   "photo": "tiles/BOS_I_3.jpg",
+   "table": "tiles/BOS_I_3.json",
+   "bounds": [
+    -7500.0,
+    -2500.0,
+    -2500.0,
+    2500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_I_3_thumb.jpg",
+   "ground_ft": 0.0
+  },
+  {
+   "name": "BOS_J_3",
+   "file": "tiles/BOS_J_3.bin.gz",
+   "future_file": "tiles/BOS_J_3_future.bin.gz",
+   "photo": "tiles/BOS_J_3.jpg",
+   "table": "tiles/BOS_J_3.json",
+   "bounds": [
+    -2500.0,
+    2500.0,
+    -2500.0,
+    2500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_J_3_thumb.jpg",
+   "ground_ft": 11.3
+  },
+  {
+   "name": "BOS_K_3",
+   "file": "tiles/BOS_K_3.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_K_3.jpg",
+   "table": "tiles/BOS_K_3.json",
+   "bounds": [
+    2500.0,
+    7500.0,
+    -2500.0,
+    2500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_K_3_thumb.jpg",
+   "ground_ft": 11.8
+  },
+  {
+   "name": "BOS_B_4",
+   "file": "tiles/BOS_B_4.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_B_4.jpg",
+   "table": "tiles/BOS_B_4.json",
+   "bounds": [
+    -42500.0,
+    -37500.0,
+    -7500.0,
+    -2500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_B_4_thumb.jpg",
+   "ground_ft": 47.6
+  },
+  {
+   "name": "BOS_C_4",
+   "file": "tiles/BOS_C_4.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_C_4.jpg",
+   "table": "tiles/BOS_C_4.json",
+   "bounds": [
+    -37500.0,
+    -32500.0,
+    -7500.0,
+    -2500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_C_4_thumb.jpg",
+   "ground_ft": 30.7
+  },
+  {
+   "name": "BOS_D_4",
+   "file": "tiles/BOS_D_4.bin.gz",
+   "future_file": "tiles/BOS_D_4_future.bin.gz",
+   "photo": "tiles/BOS_D_4.jpg",
+   "table": "tiles/BOS_D_4.json",
+   "bounds": [
+    -32500.0,
+    -27500.0,
+    -7500.0,
+    -2500.0
+   ],
+   "dropped": [
+    "BOS-3DKA7-HTBUK-6PMGW",
+    "BOS-3TX45-PZZQY-Y71R3"
+   ],
+   "thumb": "tiles/BOS_D_4_thumb.jpg",
+   "ground_ft": 26.3
+  },
+  {
+   "name": "BOS_E_4",
+   "file": "tiles/BOS_E_4.bin.gz",
+   "future_file": "tiles/BOS_E_4_future.bin.gz",
+   "photo": "tiles/BOS_E_4.jpg",
+   "table": "tiles/BOS_E_4.json",
+   "bounds": [
+    -27500.0,
+    -22500.0,
+    -7500.0,
+    -2500.0
+   ],
+   "dropped": [
+    "BOS-621SV-XXY7M-JZXOP",
+    "BOS-NQTIN-CEJJL-B1ZX6",
+    "BOS-Y896Z-4G5BA-S8UKT"
+   ],
+   "thumb": "tiles/BOS_E_4_thumb.jpg",
+   "ground_ft": 12.9
+  },
   {
    "name": "BOS_F_4",
    "file": "tiles/BOS_F_4.bin.gz",
    "future_file": null,
    "photo": "tiles/BOS_F_4.jpg",
+   "table": "tiles/BOS_F_4.json",
    "bounds": [
     -22500.0,
     -17500.0,
     -7500.0,
     -2500.0
-   ]
+   ],
+   "dropped": [
+    "BOS-RB46V-52XT6-6BHG1"
+   ],
+   "thumb": "tiles/BOS_F_4_thumb.jpg",
+   "ground_ft": 10.3
   },
   {
    "name": "BOS_G_4",
    "file": "tiles/BOS_G_4.bin.gz",
    "future_file": null,
    "photo": "tiles/BOS_G_4.jpg",
+   "table": "tiles/BOS_G_4.json",
    "bounds": [
     -17500.0,
     -12500.0,
     -7500.0,
     -2500.0
-   ]
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_G_4_thumb.jpg",
+   "ground_ft": 5.5
   },
   {
    "name": "BOS_H_4",
    "file": "tiles/BOS_H_4.bin.gz",
    "future_file": "tiles/BOS_H_4_future.bin.gz",
    "photo": "tiles/BOS_H_4.jpg",
+   "table": "tiles/BOS_H_4.json",
    "bounds": [
     -12500.0,
     -7500.0,
     -7500.0,
     -2500.0
-   ]
+   ],
+   "dropped": [
+    "BOS-LK604-HM4Z1-CD39Y",
+    "BOS-SQWQ8-SHAHX-R2JUY",
+    "BOS-SVE88-91DZF-G36V3",
+    "BOS-VTJLS-7R4ML-KBNQM",
+    "BOS-XZTPX-Q8I80-VEOWY",
+    "BOS-YXX47-P0596-IVPPZ",
+    "BOS-ZVWS6-JIIM4-HROF4"
+   ],
+   "thumb": "tiles/BOS_H_4_thumb.jpg",
+   "ground_ft": 15.0
   },
   {
    "name": "BOS_I_4",
    "file": "tiles/BOS_I_4.bin.gz",
    "future_file": "tiles/BOS_I_4_future.bin.gz",
    "photo": "tiles/BOS_I_4.jpg",
+   "table": "tiles/BOS_I_4.json",
    "bounds": [
     -7500.0,
     -2500.0,
     -7500.0,
     -2500.0
-   ]
+   ],
+   "dropped": [
+    "BOS-1C5JT-621GI-3QY95",
+    "BOS-F6Z1R-83V2M-14Q6J",
+    "BOS-JQIHU-D1J8T-K7P5E"
+   ],
+   "thumb": "tiles/BOS_I_4_thumb.jpg",
+   "ground_ft": 0.0
   },
   {
    "name": "BOS_J_4",
    "file": "tiles/BOS_J_4.bin.gz",
    "future_file": null,
    "photo": "tiles/BOS_J_4.jpg",
+   "table": "tiles/BOS_J_4.json",
    "bounds": [
     -2500.0,
     2500.0,
     -7500.0,
     -2500.0
-   ]
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_J_4_thumb.jpg",
+   "ground_ft": 0.0
+  },
+  {
+   "name": "BOS_K_4",
+   "file": "tiles/BOS_K_4.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_K_4.jpg",
+   "table": "tiles/BOS_K_4.json",
+   "bounds": [
+    2500.0,
+    7500.0,
+    -7500.0,
+    -2500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_K_4_thumb.jpg",
+   "ground_ft": 12.1
+  },
+  {
+   "name": "BOS_L_4",
+   "file": "tiles/BOS_L_4.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_L_4.jpg",
+   "table": "tiles/BOS_L_4.json",
+   "bounds": [
+    7500.0,
+    12500.0,
+    -7500.0,
+    -2500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_L_4_thumb.jpg",
+   "ground_ft": 0.0
+  },
+  {
+   "name": "BOS_M_4",
+   "file": "tiles/BOS_M_4.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_M_4.jpg",
+   "table": "tiles/BOS_M_4.json",
+   "bounds": [
+    12500.0,
+    17500.0,
+    -7500.0,
+    -2500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_M_4_thumb.jpg",
+   "ground_ft": -1.4
+  },
+  {
+   "name": "BOS_N_4",
+   "file": "tiles/BOS_N_4.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_N_4.jpg",
+   "table": "tiles/BOS_N_4.json",
+   "bounds": [
+    17500.0,
+    22500.0,
+    -7500.0,
+    -2500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_N_4_thumb.jpg",
+   "ground_ft": 0.0
+  },
+  {
+   "name": "BOS_B_5",
+   "file": "tiles/BOS_B_5.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_B_5.jpg",
+   "table": "tiles/BOS_B_5.json",
+   "bounds": [
+    -42500.0,
+    -37500.0,
+    -12500.0,
+    -7500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_B_5_thumb.jpg",
+   "ground_ft": 169.7
+  },
+  {
+   "name": "BOS_C_5",
+   "file": "tiles/BOS_C_5.bin.gz",
+   "future_file": "tiles/BOS_C_5_future.bin.gz",
+   "photo": "tiles/BOS_C_5.jpg",
+   "table": "tiles/BOS_C_5.json",
+   "bounds": [
+    -37500.0,
+    -32500.0,
+    -12500.0,
+    -7500.0
+   ],
+   "dropped": [
+    "BOS-2FT8P-NVLZ0-0SAKP",
+    "BOS-7FDTG-35E0Z-9ZIRF",
+    "BOS-FB1S5-QPZR3-OHE2U",
+    "BOS-JLMW0-E9YWW-3J3OH",
+    "BOS-ON4Z5-G95C3-9HW3L"
+   ],
+   "thumb": "tiles/BOS_C_5_thumb.jpg",
+   "ground_ft": 124.1
+  },
+  {
+   "name": "BOS_D_5",
+   "file": "tiles/BOS_D_5.bin.gz",
+   "future_file": "tiles/BOS_D_5_future.bin.gz",
+   "photo": "tiles/BOS_D_5.jpg",
+   "table": "tiles/BOS_D_5.json",
+   "bounds": [
+    -32500.0,
+    -27500.0,
+    -12500.0,
+    -7500.0
+   ],
+   "dropped": [
+    "BOS-0YA81-6W6LV-TYY89",
+    "BOS-3B8ZM-RDGBI-UGHVE",
+    "BOS-6HT24-WYOQ5-3ZMGN",
+    "BOS-CNQ84-CG492-CS8OU",
+    "BOS-EB6JB-BA3VO-MLK58",
+    "BOS-JG3VG-XND1P-5MP4Q",
+    "BOS-K4BDG-K1U6O-QK1HS",
+    "BOS-KIK8N-FP2EA-539W7",
+    "BOS-METY9-4P9ON-7RFFQ",
+    "BOS-SRNHI-PA96B-AL5JB",
+    "BOS-TUZLH-5ENK4-90RGH",
+    "BOS-VOO58-EGKMV-FD1E4",
+    "BOS-X1AQ4-OT40J-WGJ4S",
+    "BOS-X8SCT-0IMVY-52MR8",
+    "BOS-YOGWP-N7VNV-UW8MT",
+    "BOS-Z2AUA-C04G0-3ESXN",
+    "BOS-Z2NJP-VUH9L-R59NA"
+   ],
+   "thumb": "tiles/BOS_D_5_thumb.jpg",
+   "ground_ft": 123.8
+  },
+  {
+   "name": "BOS_E_5",
+   "file": "tiles/BOS_E_5.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_E_5.jpg",
+   "table": "tiles/BOS_E_5.json",
+   "bounds": [
+    -27500.0,
+    -22500.0,
+    -12500.0,
+    -7500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_E_5_thumb.jpg",
+   "ground_ft": 45.4
   },
   {
    "name": "BOS_F_5",
    "file": "tiles/BOS_F_5.bin.gz",
    "future_file": "tiles/BOS_F_5_future.bin.gz",
    "photo": "tiles/BOS_F_5.jpg",
+   "table": "tiles/BOS_F_5.json",
    "bounds": [
     -22500.0,
     -17500.0,
     -12500.0,
     -7500.0
-   ]
+   ],
+   "dropped": [
+    "BOS-0NWQG-MBSDR-G5TDH",
+    "BOS-AXEGP-2LEGZ-UIN33",
+    "BOS-IODNT-JIE6R-AVJHC",
+    "BOS-OIE9Z-4QBTH-4EED6",
+    "BOS-SK8M1-RJHHY-VPE2Y"
+   ],
+   "thumb": "tiles/BOS_F_5_thumb.jpg",
+   "ground_ft": 11.2
   },
   {
    "name": "BOS_G_5",
    "file": "tiles/BOS_G_5.bin.gz",
    "future_file": "tiles/BOS_G_5_future.bin.gz",
    "photo": "tiles/BOS_G_5.jpg",
+   "table": "tiles/BOS_G_5.json",
    "bounds": [
     -17500.0,
     -12500.0,
     -12500.0,
     -7500.0
-   ]
+   ],
+   "dropped": [
+    "BOS-32BHH-WP3ZW-ZX5DP",
+    "BOS-D0JWT-0PT88-MRVNG",
+    "BOS-F9VOC-TGJS9-58TLV",
+    "BOS-MVKZ1-AYR2Z-1J2P0",
+    "BOS-UP52D-YQ981-PQ5AC",
+    "BOS-UXBLK-5UXPR-OPEIY",
+    "BOS-YN05O-M7JT5-DAIGI"
+   ],
+   "thumb": "tiles/BOS_G_5_thumb.jpg",
+   "ground_ft": 10.4
   },
   {
    "name": "BOS_H_5",
    "file": "tiles/BOS_H_5.bin.gz",
    "future_file": "tiles/BOS_H_5_future.bin.gz",
    "photo": "tiles/BOS_H_5.jpg",
+   "table": "tiles/BOS_H_5.json",
    "bounds": [
     -12500.0,
     -7500.0,
     -12500.0,
     -7500.0
-   ]
+   ],
+   "dropped": [
+    "BOS-MLHHZ-10EZT-DCV06",
+    "BOS-WNYFP-W9WR4-MAD9U",
+    "BOS-WRD1T-JUY6Z-NTYZJ"
+   ],
+   "thumb": "tiles/BOS_H_5_thumb.jpg",
+   "ground_ft": 9.9
   },
   {
    "name": "BOS_I_5",
    "file": "tiles/BOS_I_5.bin.gz",
    "future_file": "tiles/BOS_I_5_future.bin.gz",
    "photo": "tiles/BOS_I_5.jpg",
+   "table": "tiles/BOS_I_5.json",
    "bounds": [
     -7500.0,
     -2500.0,
     -12500.0,
     -7500.0
-   ]
+   ],
+   "dropped": [
+    "BOS-D2TDN-4DZCA-D92GY",
+    "BOS-GCDK3-9BJVC-IFB63",
+    "BOS-GYKMG-CEPG5-MX8PR",
+    "BOS-KQ4HF-JCB4A-HV5NW",
+    "BOS-LHDJA-14CPT-EGCJ3",
+    "BOS-LHL2W-7XGYK-MI5KK",
+    "BOS-OYLCW-1ESOZ-905UL",
+    "BOS-QH8C4-YUM2D-2I357",
+    "BOS-RE65E-N2ICV-43SRY",
+    "BOS-T71YP-P026T-WDI6I",
+    "BOS-UOWEB-D1ACN-H94WM",
+    "BOS-Y0YUM-EFASC-7MCED"
+   ],
+   "thumb": "tiles/BOS_I_5_thumb.jpg",
+   "ground_ft": 10.5
   },
   {
    "name": "BOS_J_5",
    "file": "tiles/BOS_J_5.bin.gz",
    "future_file": "tiles/BOS_J_5_future.bin.gz",
    "photo": "tiles/BOS_J_5.jpg",
+   "table": "tiles/BOS_J_5.json",
    "bounds": [
     -2500.0,
     2500.0,
     -12500.0,
     -7500.0
-   ]
+   ],
+   "dropped": [
+    "BOS-IZDA2-SFIKV-FS2OV"
+   ],
+   "thumb": "tiles/BOS_J_5_thumb.jpg",
+   "ground_ft": 9.3
+  },
+  {
+   "name": "BOS_K_5",
+   "file": "tiles/BOS_K_5.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_K_5.jpg",
+   "table": "tiles/BOS_K_5.json",
+   "bounds": [
+    2500.0,
+    7500.0,
+    -12500.0,
+    -7500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_K_5_thumb.jpg",
+   "ground_ft": -0.9
+  },
+  {
+   "name": "BOS_N_5",
+   "file": "tiles/BOS_N_5.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_N_5.jpg",
+   "table": "tiles/BOS_N_5.json",
+   "bounds": [
+    17500.0,
+    22500.0,
+    -12500.0,
+    -7500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_N_5_thumb.jpg",
+   "ground_ft": -2.9
+  },
+  {
+   "name": "BOS_B_6",
+   "file": "tiles/BOS_B_6.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_B_6.jpg",
+   "table": "tiles/BOS_B_6.json",
+   "bounds": [
+    -42500.0,
+    -37500.0,
+    -17500.0,
+    -12500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_B_6_thumb.jpg",
+   "ground_ft": 191.4
+  },
+  {
+   "name": "BOS_C_6",
+   "file": "tiles/BOS_C_6.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_C_6.jpg",
+   "table": "tiles/BOS_C_6.json",
+   "bounds": [
+    -37500.0,
+    -32500.0,
+    -17500.0,
+    -12500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_C_6_thumb.jpg",
+   "ground_ft": 169.2
+  },
+  {
+   "name": "BOS_D_6",
+   "file": "tiles/BOS_D_6.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_D_6.jpg",
+   "table": "tiles/BOS_D_6.json",
+   "bounds": [
+    -32500.0,
+    -27500.0,
+    -17500.0,
+    -12500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_D_6_thumb.jpg",
+   "ground_ft": 156.7
+  },
+  {
+   "name": "BOS_E_6",
+   "file": "tiles/BOS_E_6.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_E_6.jpg",
+   "table": "tiles/BOS_E_6.json",
+   "bounds": [
+    -27500.0,
+    -22500.0,
+    -17500.0,
+    -12500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_E_6_thumb.jpg",
+   "ground_ft": 44.2
   },
   {
    "name": "BOS_F_6",
    "file": "tiles/BOS_F_6.bin.gz",
    "future_file": "tiles/BOS_F_6_future.bin.gz",
    "photo": "tiles/BOS_F_6.jpg",
+   "table": "tiles/BOS_F_6.json",
    "bounds": [
     -22500.0,
     -17500.0,
     -17500.0,
     -12500.0
-   ]
+   ],
+   "dropped": [
+    "BOS-NKDXA-XH36Q-9PVVY",
+    "BOS-U59XZ-OVMVF-D1IT5"
+   ],
+   "thumb": "tiles/BOS_F_6_thumb.jpg",
+   "ground_ft": 52.2
   },
   {
    "name": "BOS_G_6",
    "file": "tiles/BOS_G_6.bin.gz",
    "future_file": "tiles/BOS_G_6_future.bin.gz",
    "photo": "tiles/BOS_G_6.jpg",
+   "table": "tiles/BOS_G_6.json",
    "bounds": [
     -17500.0,
     -12500.0,
     -17500.0,
     -12500.0
-   ]
+   ],
+   "dropped": [
+    "BOS-OH604-PHSXL-QC3R8"
+   ],
+   "thumb": "tiles/BOS_G_6_thumb.jpg",
+   "ground_ft": 26.4
   },
   {
    "name": "BOS_H_6",
    "file": "tiles/BOS_H_6.bin.gz",
    "future_file": "tiles/BOS_H_6_future.bin.gz",
    "photo": "tiles/BOS_H_6.jpg",
+   "table": "tiles/BOS_H_6.json",
    "bounds": [
     -12500.0,
     -7500.0,
     -17500.0,
     -12500.0
-   ]
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_H_6_thumb.jpg",
+   "ground_ft": 11.0
   },
   {
    "name": "BOS_I_6",
    "file": "tiles/BOS_I_6.bin.gz",
    "future_file": "tiles/BOS_I_6_future.bin.gz",
    "photo": "tiles/BOS_I_6.jpg",
+   "table": "tiles/BOS_I_6.json",
    "bounds": [
     -7500.0,
     -2500.0,
     -17500.0,
     -12500.0
-   ]
+   ],
+   "dropped": [
+    "BOS-82PKA-VV7PW-9ADX2",
+    "BOS-GCA1L-VEEB4-GYY8T",
+    "BOS-NIHAN-9RMA7-OH2W1",
+    "BOS-NX75D-WP7DD-4I7VA",
+    "BOS-OAE07-NJDZB-LCBK1",
+    "BOS-ON0LR-T24F0-WBBNA",
+    "BOS-WCNF5-YL7NR-RRMW9"
+   ],
+   "thumb": "tiles/BOS_I_6_thumb.jpg",
+   "ground_ft": 10.6
   },
   {
    "name": "BOS_J_6",
    "file": "tiles/BOS_J_6.bin.gz",
    "future_file": "tiles/BOS_J_6_future.bin.gz",
    "photo": "tiles/BOS_J_6.jpg",
+   "table": "tiles/BOS_J_6.json",
    "bounds": [
     -2500.0,
     2500.0,
     -17500.0,
     -12500.0
-   ]
+   ],
+   "dropped": [
+    "BOS-DN0BJ-E968P-DRRBR",
+    "BOS-P0HZU-ESMIP-55N3I"
+   ],
+   "thumb": "tiles/BOS_J_6_thumb.jpg",
+   "ground_ft": 0.4
+  },
+  {
+   "name": "BOS_K_6",
+   "file": "tiles/BOS_K_6.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_K_6.jpg",
+   "table": "tiles/BOS_K_6.json",
+   "bounds": [
+    2500.0,
+    7500.0,
+    -17500.0,
+    -12500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_K_6_thumb.jpg",
+   "ground_ft": -1.3
+  },
+  {
+   "name": "BOS_L_6",
+   "file": "tiles/BOS_L_6.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_L_6.jpg",
+   "table": "tiles/BOS_L_6.json",
+   "bounds": [
+    7500.0,
+    12500.0,
+    -17500.0,
+    -12500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_L_6_thumb.jpg",
+   "ground_ft": -4.4
+  },
+  {
+   "name": "BOS_M_6",
+   "file": "tiles/BOS_M_6.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_M_6.jpg",
+   "table": "tiles/BOS_M_6.json",
+   "bounds": [
+    12500.0,
+    17500.0,
+    -17500.0,
+    -12500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_M_6_thumb.jpg",
+   "ground_ft": -4.2
+  },
+  {
+   "name": "BOS_N_6",
+   "file": "tiles/BOS_N_6.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_N_6.jpg",
+   "table": "tiles/BOS_N_6.json",
+   "bounds": [
+    17500.0,
+    22500.0,
+    -17500.0,
+    -12500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_N_6_thumb.jpg",
+   "ground_ft": -3.7
+  },
+  {
+   "name": "BOS_O_6",
+   "file": "tiles/BOS_O_6.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_O_6.jpg",
+   "table": "tiles/BOS_O_6.json",
+   "bounds": [
+    22500.0,
+    27500.0,
+    -17500.0,
+    -12500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_O_6_thumb.jpg",
+   "ground_ft": -4.2
+  },
+  {
+   "name": "BOS_D_7",
+   "file": "tiles/BOS_D_7.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_D_7.jpg",
+   "table": "tiles/BOS_D_7.json",
+   "bounds": [
+    -32500.0,
+    -27500.0,
+    -22500.0,
+    -17500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_D_7_thumb.jpg",
+   "ground_ft": 202.4
+  },
+  {
+   "name": "BOS_E_7",
+   "file": "tiles/BOS_E_7.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_E_7.jpg",
+   "table": "tiles/BOS_E_7.json",
+   "bounds": [
+    -27500.0,
+    -22500.0,
+    -22500.0,
+    -17500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_E_7_thumb.jpg",
+   "ground_ft": 80.1
+  },
+  {
+   "name": "BOS_F_7",
+   "file": "tiles/BOS_F_7.bin.gz",
+   "future_file": "tiles/BOS_F_7_future.bin.gz",
+   "photo": "tiles/BOS_F_7.jpg",
+   "table": "tiles/BOS_F_7.json",
+   "bounds": [
+    -22500.0,
+    -17500.0,
+    -22500.0,
+    -17500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_F_7_thumb.jpg",
+   "ground_ft": 69.8
+  },
+  {
+   "name": "BOS_G_7",
+   "file": "tiles/BOS_G_7.bin.gz",
+   "future_file": "tiles/BOS_G_7_future.bin.gz",
+   "photo": "tiles/BOS_G_7.jpg",
+   "table": "tiles/BOS_G_7.json",
+   "bounds": [
+    -17500.0,
+    -12500.0,
+    -22500.0,
+    -17500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_G_7_thumb.jpg",
+   "ground_ft": 90.1
+  },
+  {
+   "name": "BOS_H_7",
+   "file": "tiles/BOS_H_7.bin.gz",
+   "future_file": "tiles/BOS_H_7_future.bin.gz",
+   "photo": "tiles/BOS_H_7.jpg",
+   "table": "tiles/BOS_H_7.json",
+   "bounds": [
+    -12500.0,
+    -7500.0,
+    -22500.0,
+    -17500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_H_7_thumb.jpg",
+   "ground_ft": 44.7
+  },
+  {
+   "name": "BOS_I_7",
+   "file": "tiles/BOS_I_7.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_I_7.jpg",
+   "table": "tiles/BOS_I_7.json",
+   "bounds": [
+    -7500.0,
+    -2500.0,
+    -22500.0,
+    -17500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_I_7_thumb.jpg",
+   "ground_ft": 11.6
+  },
+  {
+   "name": "BOS_J_7",
+   "file": "tiles/BOS_J_7.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_J_7.jpg",
+   "table": "tiles/BOS_J_7.json",
+   "bounds": [
+    -2500.0,
+    2500.0,
+    -22500.0,
+    -17500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_J_7_thumb.jpg",
+   "ground_ft": -1.8
+  },
+  {
+   "name": "BOS_K_7",
+   "file": "tiles/BOS_K_7.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_K_7.jpg",
+   "table": "tiles/BOS_K_7.json",
+   "bounds": [
+    2500.0,
+    7500.0,
+    -22500.0,
+    -17500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_K_7_thumb.jpg",
+   "ground_ft": -2.1
+  },
+  {
+   "name": "BOS_L_7",
+   "file": "tiles/BOS_L_7.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_L_7.jpg",
+   "table": "tiles/BOS_L_7.json",
+   "bounds": [
+    7500.0,
+    12500.0,
+    -22500.0,
+    -17500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_L_7_thumb.jpg",
+   "ground_ft": -4.6
+  },
+  {
+   "name": "BOS_M_7",
+   "file": "tiles/BOS_M_7.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_M_7.jpg",
+   "table": "tiles/BOS_M_7.json",
+   "bounds": [
+    12500.0,
+    17500.0,
+    -22500.0,
+    -17500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_M_7_thumb.jpg",
+   "ground_ft": -3.8
+  },
+  {
+   "name": "BOS_N_7",
+   "file": "tiles/BOS_N_7.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_N_7.jpg",
+   "table": "tiles/BOS_N_7.json",
+   "bounds": [
+    17500.0,
+    22500.0,
+    -22500.0,
+    -17500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_N_7_thumb.jpg",
+   "ground_ft": -2.5
+  },
+  {
+   "name": "BOS_O_7",
+   "file": "tiles/BOS_O_7.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_O_7.jpg",
+   "table": "tiles/BOS_O_7.json",
+   "bounds": [
+    22500.0,
+    27500.0,
+    -22500.0,
+    -17500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_O_7_thumb.jpg",
+   "ground_ft": -1.9
+  },
+  {
+   "name": "BOS_B_8",
+   "file": "tiles/BOS_B_8.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_B_8.jpg",
+   "table": "tiles/BOS_B_8.json",
+   "bounds": [
+    -42500.0,
+    -37500.0,
+    -27500.0,
+    -22500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_B_8_thumb.jpg",
+   "ground_ft": 146.7
+  },
+  {
+   "name": "BOS_C_8",
+   "file": "tiles/BOS_C_8.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_C_8.jpg",
+   "table": "tiles/BOS_C_8.json",
+   "bounds": [
+    -37500.0,
+    -32500.0,
+    -27500.0,
+    -22500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_C_8_thumb.jpg",
+   "ground_ft": 170.2
+  },
+  {
+   "name": "BOS_D_8",
+   "file": "tiles/BOS_D_8.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_D_8.jpg",
+   "table": "tiles/BOS_D_8.json",
+   "bounds": [
+    -32500.0,
+    -27500.0,
+    -27500.0,
+    -22500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_D_8_thumb.jpg",
+   "ground_ft": 185.1
+  },
+  {
+   "name": "BOS_E_8",
+   "file": "tiles/BOS_E_8.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_E_8.jpg",
+   "table": "tiles/BOS_E_8.json",
+   "bounds": [
+    -27500.0,
+    -22500.0,
+    -27500.0,
+    -22500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_E_8_thumb.jpg",
+   "ground_ft": 84.5
+  },
+  {
+   "name": "BOS_F_8",
+   "file": "tiles/BOS_F_8.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_F_8.jpg",
+   "table": "tiles/BOS_F_8.json",
+   "bounds": [
+    -22500.0,
+    -17500.0,
+    -27500.0,
+    -22500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_F_8_thumb.jpg",
+   "ground_ft": 83.1
+  },
+  {
+   "name": "BOS_G_8",
+   "file": "tiles/BOS_G_8.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_G_8.jpg",
+   "table": "tiles/BOS_G_8.json",
+   "bounds": [
+    -17500.0,
+    -12500.0,
+    -27500.0,
+    -22500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_G_8_thumb.jpg",
+   "ground_ft": 112.2
+  },
+  {
+   "name": "BOS_H_8",
+   "file": "tiles/BOS_H_8.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_H_8.jpg",
+   "table": "tiles/BOS_H_8.json",
+   "bounds": [
+    -12500.0,
+    -7500.0,
+    -27500.0,
+    -22500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_H_8_thumb.jpg",
+   "ground_ft": 58.1
+  },
+  {
+   "name": "BOS_I_8",
+   "file": "tiles/BOS_I_8.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_I_8.jpg",
+   "table": "tiles/BOS_I_8.json",
+   "bounds": [
+    -7500.0,
+    -2500.0,
+    -27500.0,
+    -22500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_I_8_thumb.jpg",
+   "ground_ft": 5.8
+  },
+  {
+   "name": "BOS_B_9",
+   "file": "tiles/BOS_B_9.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_B_9.jpg",
+   "table": "tiles/BOS_B_9.json",
+   "bounds": [
+    -42500.0,
+    -37500.0,
+    -32500.0,
+    -27500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_B_9_thumb.jpg",
+   "ground_ft": 107.9
+  },
+  {
+   "name": "BOS_C_9",
+   "file": "tiles/BOS_C_9.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_C_9.jpg",
+   "table": "tiles/BOS_C_9.json",
+   "bounds": [
+    -37500.0,
+    -32500.0,
+    -32500.0,
+    -27500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_C_9_thumb.jpg",
+   "ground_ft": 156.8
+  },
+  {
+   "name": "BOS_D_9",
+   "file": "tiles/BOS_D_9.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_D_9.jpg",
+   "table": "tiles/BOS_D_9.json",
+   "bounds": [
+    -32500.0,
+    -27500.0,
+    -32500.0,
+    -27500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_D_9_thumb.jpg",
+   "ground_ft": 137.3
+  },
+  {
+   "name": "BOS_E_9",
+   "file": "tiles/BOS_E_9.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_E_9.jpg",
+   "table": "tiles/BOS_E_9.json",
+   "bounds": [
+    -27500.0,
+    -22500.0,
+    -32500.0,
+    -27500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_E_9_thumb.jpg",
+   "ground_ft": 52.9
+  },
+  {
+   "name": "BOS_F_9",
+   "file": "tiles/BOS_F_9.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_F_9.jpg",
+   "table": "tiles/BOS_F_9.json",
+   "bounds": [
+    -22500.0,
+    -17500.0,
+    -32500.0,
+    -27500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_F_9_thumb.jpg",
+   "ground_ft": 58.3
+  },
+  {
+   "name": "BOS_G_9",
+   "file": "tiles/BOS_G_9.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_G_9.jpg",
+   "table": "tiles/BOS_G_9.json",
+   "bounds": [
+    -17500.0,
+    -12500.0,
+    -32500.0,
+    -27500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_G_9_thumb.jpg",
+   "ground_ft": 66.1
+  },
+  {
+   "name": "BOS_H_9",
+   "file": "tiles/BOS_H_9.bin.gz",
+   "future_file": "tiles/BOS_H_9_future.bin.gz",
+   "photo": "tiles/BOS_H_9.jpg",
+   "table": "tiles/BOS_H_9.json",
+   "bounds": [
+    -12500.0,
+    -7500.0,
+    -32500.0,
+    -27500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_H_9_thumb.jpg",
+   "ground_ft": 68.1
+  },
+  {
+   "name": "BOS_I_9",
+   "file": "tiles/BOS_I_9.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_I_9.jpg",
+   "table": "tiles/BOS_I_9.json",
+   "bounds": [
+    -7500.0,
+    -2500.0,
+    -32500.0,
+    -27500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_I_9_thumb.jpg",
+   "ground_ft": 15.0
+  },
+  {
+   "name": "BOS_J_9",
+   "file": "tiles/BOS_J_9.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_J_9.jpg",
+   "table": "tiles/BOS_J_9.json",
+   "bounds": [
+    -2500.0,
+    2500.0,
+    -32500.0,
+    -27500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_J_9_thumb.jpg",
+   "ground_ft": 6.9
+  },
+  {
+   "name": "BOS_A_10",
+   "file": "tiles/BOS_A_10.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_A_10.jpg",
+   "table": "tiles/BOS_A_10.json",
+   "bounds": [
+    -47500.0,
+    -42500.0,
+    -37500.0,
+    -32500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_A_10_thumb.jpg",
+   "ground_ft": 86.6
+  },
+  {
+   "name": "BOS_B_10",
+   "file": "tiles/BOS_B_10.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_B_10.jpg",
+   "table": "tiles/BOS_B_10.json",
+   "bounds": [
+    -42500.0,
+    -37500.0,
+    -37500.0,
+    -32500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_B_10_thumb.jpg",
+   "ground_ft": 100.6
+  },
+  {
+   "name": "BOS_C_10",
+   "file": "tiles/BOS_C_10.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_C_10.jpg",
+   "table": "tiles/BOS_C_10.json",
+   "bounds": [
+    -37500.0,
+    -32500.0,
+    -37500.0,
+    -32500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_C_10_thumb.jpg",
+   "ground_ft": 141.2
+  },
+  {
+   "name": "BOS_D_10",
+   "file": "tiles/BOS_D_10.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_D_10.jpg",
+   "table": "tiles/BOS_D_10.json",
+   "bounds": [
+    -32500.0,
+    -27500.0,
+    -37500.0,
+    -32500.0
+   ],
+   "dropped": [
+    "BOS-3Y5MT-L1D2Z-WRES1"
+   ],
+   "thumb": "tiles/BOS_D_10_thumb.jpg",
+   "ground_ft": 196.2
+  },
+  {
+   "name": "BOS_E_10",
+   "file": "tiles/BOS_E_10.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_E_10.jpg",
+   "table": "tiles/BOS_E_10.json",
+   "bounds": [
+    -27500.0,
+    -22500.0,
+    -37500.0,
+    -32500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_E_10_thumb.jpg",
+   "ground_ft": 69.2
+  },
+  {
+   "name": "BOS_F_10",
+   "file": "tiles/BOS_F_10.bin.gz",
+   "future_file": "tiles/BOS_F_10_future.bin.gz",
+   "photo": "tiles/BOS_F_10.jpg",
+   "table": "tiles/BOS_F_10.json",
+   "bounds": [
+    -22500.0,
+    -17500.0,
+    -37500.0,
+    -32500.0
+   ],
+   "dropped": [
+    "BOS-OIULO-AG1FN-GN0BB"
+   ],
+   "thumb": "tiles/BOS_F_10_thumb.jpg",
+   "ground_ft": 74.7
+  },
+  {
+   "name": "BOS_G_10",
+   "file": "tiles/BOS_G_10.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_G_10.jpg",
+   "table": "tiles/BOS_G_10.json",
+   "bounds": [
+    -17500.0,
+    -12500.0,
+    -37500.0,
+    -32500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_G_10_thumb.jpg",
+   "ground_ft": 72.1
+  },
+  {
+   "name": "BOS_H_10",
+   "file": "tiles/BOS_H_10.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_H_10.jpg",
+   "table": "tiles/BOS_H_10.json",
+   "bounds": [
+    -12500.0,
+    -7500.0,
+    -37500.0,
+    -32500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_H_10_thumb.jpg",
+   "ground_ft": 33.5
+  },
+  {
+   "name": "BOS_I_10",
+   "file": "tiles/BOS_I_10.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_I_10.jpg",
+   "table": "tiles/BOS_I_10.json",
+   "bounds": [
+    -7500.0,
+    -2500.0,
+    -37500.0,
+    -32500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_I_10_thumb.jpg",
+   "ground_ft": 8.8
+  },
+  {
+   "name": "BOS_B_11",
+   "file": "tiles/BOS_B_11.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_B_11.jpg",
+   "table": "tiles/BOS_B_11.json",
+   "bounds": [
+    -42500.0,
+    -37500.0,
+    -42500.0,
+    -37500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_B_11_thumb.jpg",
+   "ground_ft": 91.8
+  },
+  {
+   "name": "BOS_C_11",
+   "file": "tiles/BOS_C_11.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_C_11.jpg",
+   "table": "tiles/BOS_C_11.json",
+   "bounds": [
+    -37500.0,
+    -32500.0,
+    -42500.0,
+    -37500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_C_11_thumb.jpg",
+   "ground_ft": 116.6
+  },
+  {
+   "name": "BOS_D_11",
+   "file": "tiles/BOS_D_11.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_D_11.jpg",
+   "table": "tiles/BOS_D_11.json",
+   "bounds": [
+    -32500.0,
+    -27500.0,
+    -42500.0,
+    -37500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_D_11_thumb.jpg",
+   "ground_ft": 128.3
+  },
+  {
+   "name": "BOS_E_11",
+   "file": "tiles/BOS_E_11.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_E_11.jpg",
+   "table": "tiles/BOS_E_11.json",
+   "bounds": [
+    -27500.0,
+    -22500.0,
+    -42500.0,
+    -37500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_E_11_thumb.jpg",
+   "ground_ft": 61.8
+  },
+  {
+   "name": "BOS_F_11",
+   "file": "tiles/BOS_F_11.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_F_11.jpg",
+   "table": "tiles/BOS_F_11.json",
+   "bounds": [
+    -22500.0,
+    -17500.0,
+    -42500.0,
+    -37500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_F_11_thumb.jpg",
+   "ground_ft": 53.2
+  },
+  {
+   "name": "BOS_G_11",
+   "file": "tiles/BOS_G_11.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_G_11.jpg",
+   "table": "tiles/BOS_G_11.json",
+   "bounds": [
+    -17500.0,
+    -12500.0,
+    -42500.0,
+    -37500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_G_11_thumb.jpg",
+   "ground_ft": 47.2
+  },
+  {
+   "name": "BOS_H_11",
+   "file": "tiles/BOS_H_11.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_H_11.jpg",
+   "table": "tiles/BOS_H_11.json",
+   "bounds": [
+    -12500.0,
+    -7500.0,
+    -42500.0,
+    -37500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_H_11_thumb.jpg",
+   "ground_ft": 58.0
+  },
+  {
+   "name": "BOS_D_12",
+   "file": "tiles/BOS_D_12.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_D_12.jpg",
+   "table": "tiles/BOS_D_12.json",
+   "bounds": [
+    -32500.0,
+    -27500.0,
+    -47500.0,
+    -42500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_D_12_thumb.jpg",
+   "ground_ft": 73.7
+  },
+  {
+   "name": "BOS_E_12",
+   "file": "tiles/BOS_E_12.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_E_12.jpg",
+   "table": "tiles/BOS_E_12.json",
+   "bounds": [
+    -27500.0,
+    -22500.0,
+    -47500.0,
+    -42500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_E_12_thumb.jpg",
+   "ground_ft": 79.7
+  },
+  {
+   "name": "BOS_F_12",
+   "file": "tiles/BOS_F_12.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_F_12.jpg",
+   "table": "tiles/BOS_F_12.json",
+   "bounds": [
+    -22500.0,
+    -17500.0,
+    -47500.0,
+    -42500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_F_12_thumb.jpg",
+   "ground_ft": 80.3
+  },
+  {
+   "name": "BOS_D_13",
+   "file": "tiles/BOS_D_13.bin.gz",
+   "future_file": "tiles/BOS_D_13_future.bin.gz",
+   "photo": "tiles/BOS_D_13.jpg",
+   "table": "tiles/BOS_D_13.json",
+   "bounds": [
+    -32500.0,
+    -27500.0,
+    -52500.0,
+    -47500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_D_13_thumb.jpg",
+   "ground_ft": 62.7
+  },
+  {
+   "name": "BOS_E_13",
+   "file": "tiles/BOS_E_13.bin.gz",
+   "future_file": null,
+   "photo": "tiles/BOS_E_13.jpg",
+   "table": "tiles/BOS_E_13.json",
+   "bounds": [
+    -27500.0,
+    -22500.0,
+    -52500.0,
+    -47500.0
+   ],
+   "dropped": [],
+   "thumb": "tiles/BOS_E_13_thumb.jpg",
+   "ground_ft": 61.4
   }
  ],
  "streets": "streets.json",
  "annotations": null,
- "building_units": "building_units.json"
+ "building_units": "building_units.json",
+ "building_sites": "building_sites.json"
 }

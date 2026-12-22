@@ -6,12 +6,12 @@ import * as THREE from "three";
 import { MapControls } from "three/addons/controls/MapControls.js";
 import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 import { buildCollision, buildTerrainCollision, pick, firstHit, viewCheck, rayLines, rayDirection, trueBearing,
-         compassLabel, OUTCOME_COLORS } from "./rays.js";
+         compassLabel, OUTCOME_COLORS, RAY_SETTINGS } from "./rays.js";
 import { sunSteps, exposure, hours, sunriseSunset, clockText, STATE_COLORS } from "./sun.js";
 import { wallCells } from "./wall.js";
 import { floorAtHeight, spotText, hasFloors } from "./floors.js";
 import { landUseCategory, condoText } from "./landuse.js";
-import { useFacade, setFacadeOn, setFacadeDefaultColor, setFacadeStructureColor } from "./facade.js";
+import { useFacade, disposeFacade, setFacadeOn, setFacadeDefaultColor, setFacadeStructureColor } from "./facade.js";
 import { attachBuildingUnits, unitAt, unitLines, websiteLink } from "./units.js";
 
 // ------------------------------------------------------------------ settings (Notebook 6's STYLE etc.)
@@ -20,8 +20,9 @@ const STYLE = {
   background: "#eceded",
   buildingColor: "#fbfaf6",
   structureColor: "#cfcac0",    // walls, docks and bridges: a soft warm grey, so thin walls don't stand out as white lines
-  highlightColor: "#fff59d",    // light yellow, so the red spot marker stands out
-  groupColor: "#ff8c00",
+  highlightColor: "#ffde03",    // a clicked building: yellow (the red spot marker still stands out)
+  groupColor: "#fcb760",        // Residential (and Min. floors) highlight: orange
+  groupSelectedColor: "#ff8c00", // ... and the one of them that is clicked: a stronger orange
   blockerColor: "#ffb366",      // buildings that block the view (Step 9.1): a lighter orange
   shadeColor: "#b8a9ff",        // the building that shades the spot, and its line (Step 9.2): a light purple
   spotColor: "#ff0000",         // the spot marker: red
@@ -53,8 +54,9 @@ const isBuilding = (row) => row.struct_type === "Building";
 // Highlight: Residential = every building people live in: the residential land use codes, plus homes the city files
 // under other codes: apartments over shops ("RES /COMMERCIAL USE"), public housing and dormitories.
 const RESIDENTIAL_USES = ["RES /COMMERCIAL USE", "BOS HOUSING AUTHOR", "DORMITORY  bd", "DORMITORY  rm"];
+// (res_use: the same, from search.json, for a building whose tile's table isn't loaded yet.)
 const isResidential = (row) => isBuilding(row) &&
-  (RESIDENTIAL_CODES.includes(row.land_use_code) || RESIDENTIAL_USES.includes(row.land_use));
+  (RESIDENTIAL_CODES.includes(row.land_use_code) || RESIDENTIAL_USES.includes(row.land_use) || row.res_use === true);
 const COLOR_CHOICES = {
   "None": { color: () => STYLE.buildingColor, legend: [] },
   "By height": {
@@ -346,11 +348,16 @@ function makeTerrain(header, heights, photoUrl) {
   const position = geometry.attributes.position;
   for (let i = 0; i < position.count; i++) position.setZ(i, t.low + (heights[i] / 65535) * (t.high - t.low));
   geometry.translate((left + right) / 2, (bottom + top) / 2, 0);
-  const texture = new THREE.TextureLoader().load(photoUrl, () => render());
+  // photoReady: done when the photo has arrived (or failed). The tile is shown only then: before it, the ground and
+  // the roofs (which use the photo too) were drawn black for a moment.
+  let photoArrived;
+  const photoReady = new Promise((resolve) => { photoArrived = resolve; });
+  const texture = new THREE.TextureLoader().load(photoUrl, () => { photoArrived(); render(); }, undefined, () => photoArrived());
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
   const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: texture }));
   mesh.userData.photo = { texture, bounds: [left, right, bottom, top] };   // also laid on the roofs (facade.js)
+  mesh.userData.photoReady = photoReady;
   return mesh;
 }
 
@@ -389,9 +396,16 @@ function rgb255(hex) {
 
 // ------------------------------------------------------------------ state
 
-const world = { layers: [], terrains: [], area: null };   // what the rays test against (rays.js)
-let tilesLoading = true;   // until every tile is in: the map works, but view / sun / wall checks would miss buildings
-let currentRows = [];
+// What the rays test against (rays.js): the loaded tiles' building layers and terrains, and area = the tile grid
+// with which tiles are loaded (rays.js, distanceToEdge). Only the tiles near the camera are loaded (see "loading").
+const world = { layers: [], terrains: [], area: null };
+// Every building the page knows, by savedKey (its Model_ID; future ones "future/<tile>/<number>"). From search.json
+// at first (a "stub": name, address, tile, height only), then filled in with the whole row when its tile's
+// table loads (mergeTable). Always the same object, so Saved, Recent and the search results keep pointing at it.
+const rowsBySavedKey = new Map();
+let searchRows = [];             // today's buildings of every tile, for search (stubs or whole rows)
+// Today's buildings of the tiles loaded now (the "Color by" and Min. floors counts, the tests).
+const loadedCurrentRows = () => world.layers.filter((layer) => layer.kind === "current").flatMap((layer) => layer.rows);
 let colorChoice = "None";
 let highlighted = null;          // the highlighted row, or null
 const marked = new Map();        // row -> color: blocking or shading buildings of the spot tools
@@ -406,9 +420,10 @@ function layerColor(layer, row) {
     : choiceColor(building);
   const plain = color === STYLE.buildingColor;
   if (building !== highlighted) return plain && !isBuilding(row) ? STYLE.structureColor : color;
-  // The clicked building: light yellow when it's plain; when it's already colored (Residential orange, a height
-  // class, ...) a deeper shade of that same color, so it stands out from the others but keeps its meaning.
-  return plain ? STYLE.highlightColor : deeperColor(color);
+  // The clicked building: yellow when it's plain; a highlighted Residential one, its own stronger orange; any other
+  // color (a height class, ...) a deeper shade of it, so it stands out from the others but keeps its meaning.
+  if (plain) return STYLE.highlightColor;
+  return color === STYLE.groupColor ? STYLE.groupSelectedColor : deeperColor(color);
 }
 
 // A more saturated, darker shade of a color ("#ff8c00" orange -> a deep burnt orange). Already dark colors
@@ -442,10 +457,6 @@ function recolor(layer) {
 
 const $ = (id) => document.getElementById(id);
 const say = (text) => { $("message").textContent = text; };
-const stillLoading = () => {
-  if (tilesLoading) say("Still loading tiles: this check needs all of them. Try again in a moment.");
-  return tilesLoading;
-};
 const feet = (value) => `${Math.round(value).toLocaleString()} ft`;
 const nameOf = (row) => (row && row.name) || "(no name)";
 
@@ -528,7 +539,7 @@ function showInfo(row, extra = []) {
   const title = named ? row.name : street || "Unnamed building";
   const addressLine = named && street ? [el("div", { className: "small address" }, street)] : [];
   info.replaceChildren(close, el("div", { className: "name" + (named ? "" : " address") }, title), ...addressLine,
-    ...buildingLines(row).map((line) => el("div", { className: "small" }, line)));
+    ...buildingLines(row).map((line) => el("div", { className: "small" }, line)), ...siteLinkElements(row));
   // (Buildings with extra data, e.g. Ora Seaport, no longer list their "Building details" here: the apartment
   //  at a clicked spot and the website link are in the Spot panel.)
   for (const [i, line] of [].concat(extra).filter(Boolean).entries()) {
@@ -563,6 +574,7 @@ function select(row, extra = []) {
   for (const layer of world.layers) if (layers.has(layer)) recolor(layer);
   showInfo(row, extra);
   if (row) rememberRecent(row);
+  markListSelection(true);
   render();
 }
 
@@ -589,7 +601,14 @@ function drawRecent() {
   $("recent-note").textContent = rows.length ? "" : "Buildings you click show here.";
 }
 
-function goTo(row) {
+// Fly to a building and select it. A building only known from search.json (its tile's table not loaded yet) has
+// no box to fly to: its tile's table is read first (small and quick; the 3D tile follows when the camera stops).
+async function goTo(row) {
+  if (!row.box) {
+    say(`Finding ${nameOf(row)}...`);
+    await rowDetails(row);
+    if (!row.box) { say(`Couldn't load the details of ${nameOf(row)}. Try again in a moment.`); return; }
+  }
   select(row);
   flyTo(buildingView(row));
   say(nameOf(row));
@@ -607,7 +626,7 @@ function search(text) {
   const list = $("results");
   list.replaceChildren();
   if (!wanted) { say("Type a name or an address first."); return; }
-  const matches = currentRows.filter((row) => row.searchName.includes(wanted))
+  const matches = searchRows.filter((row) => row.searchName.includes(wanted))
     .sort((a, b) => (b.height_ft ?? -1) - (a.height_ft ?? -1));
   if (matches.length === 0) {
     say("No building name contains that. Try a shorter piece, e.g. one word of the name or the street.");
@@ -625,10 +644,7 @@ function setColorChoice(choice) {
   // so the ones this choice colors (e.g. Residential in orange) stand out and the rest keep their own look.
   for (const layer of world.layers) if (layer.kind === "current") recolor(layer);
   updateLegend();
-  if (minFloors > 0) { sayColoredByFloors(); render(); return; }
-  const colored = choice === "None" ? 0
-    : currentRows.filter((row) => COLOR_CHOICES[choice].color(row) !== STYLE.buildingColor).length;
-  say(choice === "None" ? "" : `${colored.toLocaleString()} buildings colored`);
+  sayColoredCount();
   render();
 }
 
@@ -645,14 +661,181 @@ function setMinFloors(value) {
   $("floors-value").textContent = value ? String(value) : "off";
   for (const layer of world.layers) if (layer.kind === "current") recolor(layer);
   updateLegend();
-  if (value) sayColoredByFloors(); else say("");
+  sayColoredCount();
   render();
 }
-function sayColoredByFloors() {
-  const count = currentRows.filter((row) => choiceColor(row) !== STYLE.buildingColor).length;
-  const what = colorChoice === "None" ? "buildings" : `buildings (${colorChoice})`;
-  say(`${count.toLocaleString()} ${what} with ${minFloors} or more floors`);
+
+// "412 residential buildings with 4 or more floors in Boston" (Count and list: All of Boston), or "... in a 1.9-mile
+// radius" (Around the view: within loadRadius() of the point the camera looks at, the area whose tiles are loaded).
+// Counted from search.json's rows, which know every building's floors and land use, so far tiles count too. A
+// part of another building (building_groups.csv) is counted as its main model only.
+const COUNTED_AS = {               // "Color by" choice -> [one, several]
+  "None": ["building", "buildings"],
+  "By height": ["building colored by height", "buildings colored by height"],
+  "By land use": ["building colored by land use", "buildings colored by land use"],
+  "Residential": ["residential building", "residential buildings"],
+  "Taller than 300 ft": ["building taller than 300 ft", "buildings taller than 300 ft"],
+};
+let countMessage = "";             // the count as last shown, or ""
+let matches = [];                  // the colored buildings counted now, most floors first (the list under the legend)
+let matchesKey = "";               // what the list shows now (redrawn only when it changes)
+let matchesShown = 0;
+const MATCHES_STEP = 50;           // the list shows this many more each "Show more"
+const filterActive = () => colorChoice !== "None" || minFloors > 0;
+const rowCenter = (row) => row.center
+  || (row.box ? [(row.box[0] + row.box[3]) / 2, (row.box[1] + row.box[4]) / 2] : null);
+
+function findMatches() {
+  if (!filterActive()) return [];
+  const aroundView = $("count-area").value === "radius";
+  const radius = loadRadius(), { x, y } = controls.target;
+  return searchRows.filter((row) => {
+    if (row.is_part || !isBuilding(row) || choiceColor(row) === STYLE.buildingColor) return false;
+    if (!aroundView) return true;
+    const center = rowCenter(row);
+    return center != null && Math.hypot(center[0] - x, center[1] - y) <= radius;
+  }).sort((a, b) => (b.floor_count ?? -1) - (a.floor_count ?? -1) || (b.height_ft ?? -1) - (a.height_ft ?? -1));
 }
+
+function sayColoredCount() {
+  updateMatches(true);
+}
+// The camera moved or a tile loaded: count again (Around the view), unless another message has replaced the count.
+function refreshColoredCount() {
+  if (filterActive() && $("count-area").value === "radius") updateMatches($("message").textContent === countMessage);
+  else updateMatchMarkers();
+}
+
+// Count, list and mark the colored buildings. say: show the count in the message line.
+function updateMatches(sayIt) {
+  matches = findMatches();
+  $("matches-box").hidden = !filterActive();
+  if (!filterActive()) {
+    countMessage = "";
+    if (sayIt) say("");
+  } else {
+    const count = matches.length;
+    const what = COUNTED_AS[colorChoice][count === 1 ? 0 : 1];
+    const floors = minFloors > 0 ? ` with ${minFloors} or more floors` : "";
+    const where = $("count-area").value === "radius" ? `in a ${(loadRadius() / 5280).toFixed(1)}-mile radius` : "in Boston";
+    countMessage = `${count.toLocaleString()} ${what}${floors} ${where}`;
+    if (sayIt) say(countMessage);
+  }
+  drawMatchList(false);
+  updateMatchMarkers(true);
+}
+
+// The list: name (or address), floors, and a 🔗 to the building's own website when it has one.
+// A building with a known website is listed by the name it goes by ("Ora Seaport", not the model's "Parcel K").
+const listName = (row) => row.site?.name || nameOf(row);
+// "Rent/sale info": the matches with a building website of their own (leasing or sales), each website once (a complex such as Harbor Point is dozens of
+// models sharing one site: it is listed at its tallest, the first in the sorted matches).
+function withSites(rows) {
+  const seen = new Set();
+  return rows.filter((row) => row.site && !seen.has(row.site.url) && seen.add(row.site.url));
+}
+function drawMatchList(more) {
+  const sitesOnly = $("sites-only-box").checked;
+  const listed = sitesOnly ? withSites(matches) : matches;
+  matchesListed = listed;
+  const key = `${sitesOnly}|${listed.length}|${listed.slice(0, 3).map((row) => row.id).join()}`;
+  if (!more && key === matchesKey) return;                         // the same list: keep its scroll position
+  matchesKey = key;
+  matchesShown = more ? matchesShown + MATCHES_STEP : MATCHES_STEP;
+  const items = listed.slice(0, matchesShown).map((row) => {
+    const floors = row.floor_count != null ? `${row.floor_count} fl.` : "";
+    const go = el("button", { className: "go", title: [listName(row), row.sam_address].filter(Boolean).join(", ") },
+      `${listName(row)}${floors ? `  ·  ${floors}` : ""}`);
+    go.onclick = () => goTo(row);
+    const link = row.site ? [el("a", { className: "site", href: row.site.url, target: "_blank", rel: "noopener",
+                                        title: `The building's website: ${row.site.url}` }, "🔗")] : [];
+    return el("li", {}, go, ...link);
+  });
+  if (!items.length) items.push(el("li", { className: "small" }, sitesOnly ? "None of these has rent/sale info." : "None."));
+  $("match-list").replaceChildren(...items);
+  $("match-summary").textContent = `Buildings list (${listed.length.toLocaleString()})`;
+  const left = listed.length - matchesShown;
+  $("match-more").hidden = left <= 0;
+  $("match-more").textContent = `Show ${Math.min(left, MATCHES_STEP)} more (${left.toLocaleString()} not shown)`;
+  $("match-export").disabled = listed.length === 0;
+  markListSelection(false);
+}
+
+// The selected building's line in the list: in the selected orange (STYLE.groupSelectedColor), and, while the list
+// is open, shown (with "Show more" as far as needed) and scrolled to. With Rent/sale info, a complex is one line:
+// any of its models (same website) marks it.
+let matchesListed = [];
+function listIndexOf(row) {
+  if (!row) return -1;
+  return matchesListed.findIndex((r) => r.id === row.id || (row.site && r.site && r.site.url === row.site.url));
+}
+function markListSelection(scroll) {
+  const list = $("match-list");
+  for (const li of list.querySelectorAll("li.current")) li.classList.remove("current");
+  const index = listIndexOf(highlighted);
+  if (index < 0) return;
+  if (scroll && $("match-fold").open && index >= matchesShown) {
+    matchesShown = Math.ceil((index + 1) / MATCHES_STEP) * MATCHES_STEP - MATCHES_STEP;
+    drawMatchList(true);                                           // (marks it again, without scrolling)
+  }
+  const li = list.children[index];
+  if (!li) return;
+  li.classList.add("current");
+  if (scroll && $("match-fold").open) li.scrollIntoView({ block: "nearest" });
+}
+$("match-fold").addEventListener("toggle", () => markListSelection(true));
+document.documentElement.style.setProperty("--selected-orange", STYLE.groupSelectedColor);
+
+// Markers for the matches whose tile isn't loaded (they can't be colored in 3D yet): a dot in the building's
+// color on the tile's flat picture. A tile that loads colors its buildings, and loses its dots.
+const matchMarkers = new THREE.Points(new THREE.BufferGeometry(),
+  new THREE.PointsMaterial({ size: 6, sizeAttenuation: false, vertexColors: true }));
+matchMarkers.renderOrder = 1;
+scene.add(matchMarkers);
+let markedTilesKey = "";
+function updateMatchMarkers(force = false) {
+  const loaded = [...tileStates.values()].filter((tile) => tile.status === "loaded").map((tile) => tile.name).join();
+  if (!force && loaded === markedTilesKey) return;
+  markedTilesKey = loaded;
+  const positions = [], colors = [], color = new THREE.Color();
+  for (const row of matches) {
+    const tile = tileStates.get(row.tile);
+    const center = rowCenter(row);
+    if (!tile || tile.status === "loaded" || !center) continue;
+    positions.push(center[0], center[1], (tile.entry.ground_ft ?? 0) + 8);
+    color.set(choiceColor(row));
+    colors.push(color.r, color.g, color.b);
+  }
+  matchMarkers.geometry.dispose();
+  matchMarkers.geometry = new THREE.BufferGeometry();
+  matchMarkers.geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  matchMarkers.geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  render();
+}
+
+function matchesCsv() {
+  const sitesOnly = $("sites-only-box").checked;
+  const listed = sitesOnly ? withSites(matches) : matches;
+  const header = ["Building", "Address", "Floors", "Height (ft)", "Land use code", "Building website", "Availability",
+                  "Kind", "Google Maps"];
+  const lines = listed.map((row) => [
+    listName(row), row.sam_address || streetAddress(row) || "", row.floor_count ?? "",
+    row.height_ft == null ? "" : Math.round(row.height_ft), row.land_use_code || "",
+    row.site?.url || "", row.site?.availability || "", row.site?.kind || "",
+  ].map(csvCell).concat(linkCell(googleMapsUrl(row))).join("\t"));
+  return { count: listed.length, text: [header.join("\t"), ...lines].join("\r\n") + "\r\n" };
+}
+$("match-export").onclick = () => {
+  const { count, text } = matchesCsv();
+  if (!count) return;
+  const url = URL.createObjectURL(new Blob([utf16le(text)], { type: "text/csv;charset=utf-16le" }));
+  el("a", { href: url, download: `boston3d-buildings-${new Date().toISOString().slice(0, 10)}.csv` }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  say(`Exported ${count.toLocaleString()} building${count === 1 ? "" : "s"}`);
+};
+$("match-more").onclick = () => drawMatchList(true);
+$("sites-only-box").addEventListener("change", () => drawMatchList(false));
+$("count-area").addEventListener("change", () => updateMatches(true));
 $("floors-slider").addEventListener("input", (event) => setMinFloors(Number(event.target.value)));
 
 function setFutureVisible(visible) {
@@ -723,6 +906,7 @@ function clearSpotDrawings({ keepMarker = true } = {}) {
 function clearSpot() {
   clearSpotDrawings({ keepMarker: false });
   spot = null;
+  pinnedTiles.clear();                                             // the spot's tiles may be unloaded again
   $("spot").style.display = "none";
   render();
 }
@@ -797,8 +981,25 @@ $("spot-close").onclick = clearSpot;
 
 // --- 9.1 view check
 
-$("view-button").onclick = () => {
-  if (!spot || stillLoading()) return;
+// The view and sun checks follow rays up to 2 miles: every tile that close to the spot must be loaded first, or a
+// building there would be missed. Those tiles stay loaded while the spot is set (pinnedTiles). Out: false if the
+// spot changed while they loaded (the check is then not run).
+async function tilesAroundSpotReady() {
+  const asked = spot;
+  const needed = tilesNear(spot.point.x, spot.point.y, RAY_SETTINGS.maxViewFt);
+  pinnedTiles.clear();
+  for (const tile of needed) pinnedTiles.add(tile);
+  const missing = needed.filter((tile) => tile.status !== "loaded" && tile.status !== "failed");
+  if (missing.length) {
+    say(`Loading ${missing.length} more tile${missing.length === 1 ? "" : "s"} around the spot (the check looks 2 miles out)...`);
+    await Promise.all(missing.map((tile) => loadTileSoon(tile)));
+    say("");
+  }
+  return spot === asked;
+}
+
+$("view-button").onclick = async () => {
+  if (!spot || !(await tilesAroundSpotReady())) return;
   clearSpotDrawings();
   const fan = viewCheck(world, spot);
   spotOverlay.add(coloredLines(spot.point, fan.map((ray) => ({ end: ray.end, color: OUTCOME_COLORS[ray.outcome] }))));
@@ -984,11 +1185,10 @@ for (const button of document.querySelectorAll("[data-day]")) {
   };
 }
 
-$("sun-button").onclick = () => {
-  if (!spot || stillLoading()) return;
+$("sun-button").onclick = async () => {
+  if (!spot || !$("sun-date").value || !(await tilesAroundSpotReady())) return;
   clearSpotDrawings();
   const day = $("sun-date").value;
-  if (!day) return;
   // "sun?" (sunlight from outside the mapped area) is shown and counted as plain sun.
   sunTimeline = exposure(world, spot, sunSteps(day))
     .map((step) => (step.state === "sun?" ? { ...step, state: "sun" } : step));
@@ -999,7 +1199,7 @@ $("sun-button").onclick = () => {
     const slice = el("div", { style: `background:${STATE_COLORS[step.state]}` });
     slice.onmouseenter = () => {
       const by = step.hit ? ` by ${nameOf(step.hit.layer.rows[step.hit.buildingNumber])}` : "";
-      $("timeline-hover").textContent = `${clockText(step.minutes)} ${step.state}${by}`;
+      $("timeline-hover").textContent = `At ${clockText(step.minutes)}: ${step.state}${by}`;
       showSunRay(step);
     };
     return slice;
@@ -1022,8 +1222,9 @@ $("sun-button").onclick = () => {
     el("div", { className: "small" }, day),
     el("div", { className: "small" }, `Sunrise ${sunrise}`),
     el("div", { className: "small" }, `Sunset ${sunset}`),
+    el("div", { className: "small timeline-hint" }, "Hover over the timeline to follow the sun"),
     bar, marks,
-    el("div", { id: "timeline-hover", className: "small" }, "Move the mouse over the bar to see each time and its sun ray."),
+    el("div", { id: "timeline-hover", className: "small" }, " "),     // "At 12:30: sun" while hovering
     // The day's totals, one per line: no "sun?" (counted as sun), and nothing that is 0 h (shown to 1 decimal).
     ...Object.entries(STATE_COLORS)
       .filter(([state]) => state !== "sun?" && total[state] >= 0.05).map(([state, color]) =>
@@ -1233,7 +1434,6 @@ let savedPlaces = [];
 let savedItems = [];          // [{ place, row, point, label }]: what's drawn for each place
 const savedGroup = new THREE.Group();
 scene.add(savedGroup);
-const rowsBySavedKey = new Map();
 
 // Current buildings by their Model_ID (stable across exports); future ones by layer/tile/number.
 const savedKey = (row) => (row.layer === "current" && row.id ? row.id : `${row.layer}/${row.tile}/${row.index}`);
@@ -1410,12 +1610,11 @@ function csvCell(value) {
 // A Google Maps search for the building's street address ("899 Congress Street, Boston, MA"): the address from
 // its names (as Copy address), else the property record's address (named buildings like "Boston University -
 // School of Law" keep it there). Only a building with no address at all gets a pin on its latitude, longitude
-// (from the data's google_link).
+// (lat_lon: export_web.py takes it from the catalog's Google Maps link).
 function googleMapsUrl(row) {
   const street = streetAddress(row) || (row.address && streetAddress({ name: row.address }));
   if (street) return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${street}, Boston, MA`)}`;
-  const at = /@(-?\d+\.\d+),(-?\d+\.\d+)/.exec(row.google_link || "");
-  return at ? `https://www.google.com/maps/search/?api=1&query=${Number(at[1]).toFixed(6)},${Number(at[2]).toFixed(6)}` : null;
+  return row.lat_lon ? `https://www.google.com/maps/search/?api=1&query=${row.lat_lon[0].toFixed(6)},${row.lat_lon[1].toFixed(6)}` : null;
 }
 
 // The link cell: the plain web address. (A HYPERLINK formula shows as text when Excel opens this file, since it
@@ -1479,6 +1678,7 @@ function drawSaved() {
   for (const place of savedPlaces) {
     const row = rowsBySavedKey.get(place.key);
     if (!row) { savedItems.push({ place, row: null }); continue; }  // its building isn't in this export
+    if (!row.box) { savedItems.push({ place, row }); continue; }    // its tile's table is still loading: listed only
     let point;
     if (place.kind === "spot") {
       const { normal, surfacePoint } = savedSpotGeometry(place);
@@ -1550,10 +1750,18 @@ function editSavedNote(place, li) {
 }
 
 // Open a saved place: a building is shown and highlighted; a spot also opens the spot tools exactly there.
-function openSaved(item, fly) {
+// A spot needs its building's 3D tile (the spot sits on its wall): a tile not loaded is loaded first.
+async function openSaved(item, fly) {
   const { place, row } = item;
   if (!row) return;
-  if (place.kind === "spot" && !row.layerRef) { say(`${place.label}: its tile is still loading.`); return; }
+  if (!row.box) await rowDetails(row);
+  if (!row.box) { say(`${place.label}: couldn't load its building. Try again in a moment.`); return; }
+  if (place.kind === "spot" && !row.layerRef) {
+    say(`${place.label}: loading its tile...`);
+    if (fly) flyTo(buildingView(row));
+    await loadTileSoon(tileStates.get(row.tile));
+    if (!row.layerRef) { say(`${place.label}: couldn't load its tile. Try again in a moment.`); return; }
+  }
   if (place.kind === "spot") {
     const { normal, surfacePoint } = savedSpotGeometry(place);
     setSpotFrom({ layer: row.layerRef, buildingNumber: row.index, row, saved: place, normal, surfacePoint });
@@ -1571,7 +1779,7 @@ function nearestSaved(point) {
   if (!DISPLAY.saved) return null;
   let best = null, bestDistance = LABEL_SETTINGS.clickNearFt;
   for (const item of savedItems) {
-    if (item.place.kind !== "spot" || !item.row) continue;
+    if (item.place.kind !== "spot" || !item.point) continue;
     const distance = item.point.distanceTo(point);
     if (distance <= bestDistance) [best, bestDistance] = [item, distance];
   }
@@ -1632,8 +1840,12 @@ renderer.domElement.addEventListener("pointerup", (event) => {
   const pointer = new THREE.Vector2((event.clientX / window.innerWidth) * 2 - 1, -(event.clientY / window.innerHeight) * 2 + 1);
   raycaster.setFromCamera(pointer, camera);
   const hit = pick(world, raycaster.ray);
-  if (!hit || hit.terrain) { select(null); return; }             // the ground or the sky
-  const near = nearestSaved(hit.point);                          // a saved ball: the click lands on the wall behind it
+  if (!hit || hit.terrain) {                                     // the ground or the sky
+    const square = noDataAt(raycaster, hit);
+    if (square) showNoData(square); else select(null);
+    return;
+  }
+  const near = nearestSaved(hit.point);                         // a saved ball: the click lands on the wall behind it
   if (near) { openSaved(near, false); if (withMenu) showMenu(event.clientX, event.clientY, near.row); return; }
   const row = hit.layer.rows[hit.buildingNumber];
   if (!isBuilding(row)) {                                        // a wall, dock or bridge: what it is, no spot
@@ -1648,6 +1860,27 @@ renderer.domElement.addEventListener("pointerup", (event) => {
   select(row, description ? [] : ["That's a roof. Double-click to get to the nearest wall."]);
   if (withMenu) showMenu(event.clientX, event.clientY, row);
 });
+
+// A square around Boston without 3D data (setUpTiles), if the ray meets one before any loaded ground. Out: its
+// manifest entry, or null.
+let noDataCredit = "";
+function noDataAt(ray, groundHit) {
+  const [first] = ray.intersectObjects(noDataMeshes, false);
+  if (!first) return null;
+  if (groundHit && groundHit.point.distanceTo(ray.ray.origin) < first.distance) return null;
+  return first.object.userData.noData;
+}
+
+function showNoData(square) {
+  select(null);
+  const info = $("info");
+  const close = el("button", { className: "close" }, "×");
+  close.onclick = () => select(null);
+  info.replaceChildren(close, el("div", { className: "name" }, square.town || "No data"),
+    el("div", { className: "small" }, "No 3D data is available here: the city's 3D model covers Boston only."),
+    ...(noDataCredit ? [el("div", { className: "small data-note" }, noDataCredit)] : []));
+  info.style.display = "block";
+}
 
 // Double left click on a roof: the spot goes on the building's wall nearest to the click, just under the roof.
 // (On a wall, the two clicks already set the spot there.)
@@ -1844,8 +2077,18 @@ function frame(now) {
   for (const child of spotOverlay.children) child.userData.fitWidth?.();   // rays: the same width on screen
   renderer.render(scene, camera);
   labelRenderer.render(scene, camera);
-  if (flight || moving) render();
-  else scheduleHiddenCheck();                                    // the camera stopped: which labels are behind buildings?
+  if (flight || moving) {
+    render();
+    // While the camera moves (a drag, then its glide, which lasts a few seconds), check the tiles now and then too:
+    // otherwise the area it moves into only starts loading once it has stopped.
+    if (now - lastMovingTileUpdate > STREAM.whileMovingMs) {
+      lastMovingTileUpdate = now;
+      updateTiles();
+    }
+  } else {                                                       // the camera stopped:
+    scheduleHiddenCheck();                                       // which labels are behind buildings?
+    scheduleTileUpdate();                                        // which tiles should be loaded now?
+  }
 }
 
 controls.addEventListener("change", render);
@@ -1862,14 +2105,17 @@ window.addEventListener("resize", () => {
 // Roofs get the tile's aerial photo instead of the plain roof color. Not future buildings: the photo (2023)
 // shows what stands there now, not them.
 
-function addLayer(kind, tile, header, arrays, rowsByKey, photo = null) {
+// One building layer of a tile (today's buildings, or the future ones). tableRows: the tile table's rows of this
+// layer, by building number (mergeTable).
+function addLayer(kind, tile, header, arrays, tableRows, photo = null) {
   const { mesh, colors, building } = makeBuildings(header, arrays);
   let rowCount = 0;
   for (let p = 0; p < building.length; p++) rowCount = Math.max(rowCount, building[p] + 1);
-  const layer = { kind, tile, mesh, colors, building, buildingColors: new Uint8Array(rowCount * 3), rows: [],
+  const layer = { kind, tile: tile.name, mesh, colors, building, buildingColors: new Uint8Array(rowCount * 3), rows: [],
                   collision: buildCollision(header, arrays) };
   for (let i = 0; i < rowCount; i++) {
-    const row = rowsByKey.get(`${kind}/${tile}/${i}`);
+    // (A building missing from the table shouldn't happen: it would be drawn, nameless.)
+    const row = tableRows[i] || { layer: kind, tile: tile.name, index: i };
     row.layerRef = layer;
     layer.rows.push(row);
   }
@@ -1879,121 +2125,394 @@ function addLayer(kind, tile, header, arrays, rowsByKey, photo = null) {
   world.layers.push(layer);
   recolor(layer);
   scene.add(mesh);
+  return layer;
 }
 
-// How many tiles download at the same time. All of them at once share the bandwidth and all finish near the
-// end; a few at a time lets the nearest ones finish first and appear while the rest are still coming.
-const TILE_DOWNLOADS_AT_ONCE = 3;
+// Only the tiles near the camera are loaded, so the page works the same with 15 tiles or 100: each visitor
+// downloads only the area they look at, and the graphics card holds only that. When the camera stops (frame),
+// updateTiles works out which tiles are close enough to the point the camera looks at, downloads the missing ones
+// nearest first, and unloads the farthest ones it doesn't need any more.
+const STREAM = {
+  radiusPerDistance: 1.2,  // tiles closer to the aimed-at point than 1.2 x the camera's distance to it are loaded,
+  minRadiusFt: 5000,       // but at least those within 5,000 ft (one tile all round)
+  maxRadiusFt: 10000,      // and at most within 10,000 ft (the overview would otherwise load the whole city)
+  keepExtraFt: 5000,       // a loaded tile stays until it is this much farther than that (no reloading back and forth)
+  maxLoaded: 30,           // and at most this many stay loaded, plus the ones the spot needs (pinnedTiles)
+  maxLoadedInView: 45,     // ... except tiles on screen, which stay (a tilted view sees past the radius) up to this many
+  downloadsAtOnce: 3,      // all at once would share the bandwidth and all finish late; a few lets the nearest come first
+  whileMovingMs: 500,      // while the camera moves, the tiles are checked this often (ms)
+};
+let lastMovingTileUpdate = 0;
 
-// The tiles nearest the start view first (manifest "bounds"; older manifests without them keep their order).
-function nearestFirst(tiles) {
-  const [x, y] = STYLE.startView.target;
-  const distance = (tile) => {
-    if (!tile.bounds) return 0;
-    const [left, right, bottom, top] = tile.bounds;
-    return Math.hypot(Math.max(left - x, 0, x - right), Math.max(bottom - y, 0, y - top));
+// Is any part of the tile on screen? (its square, from below the lowest ground to above the tallest roofs)
+const viewFrustum = new THREE.Frustum();
+const viewMatrix = new THREE.Matrix4();
+const tileBox = new THREE.Box3();
+function tileInView(tile) {
+  camera.updateMatrixWorld();
+  viewFrustum.setFromProjectionMatrix(viewMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  const [left, right, bottom, top] = tile.bounds;
+  tileBox.min.set(left, bottom, -100);
+  tileBox.max.set(right, top, 1500);
+  return viewFrustum.intersectsBox(tileBox);
+}
+
+const tileStates = new Map();    // tile name -> { name, entry (its manifest entry), bounds, status, layers, terrain, ... }
+const tilesByCell = new Map();   // "i,j" (its place in the tile grid) -> the same
+const pinnedTiles = new Set();   // kept loaded while the spot is set (tilesAroundSpotReady)
+const failedTiles = [];          // tile names that couldn't load (after fetchBytes' retries): left empty
+let tileQueue = [];              // tiles waiting to download, the most needed first
+let downloading = 0;
+let unitsData = null;            // building_units.json (export_web.py --with-units), or null
+
+// The overview (export_web.py, section 10): a small flat picture of every tile, shown at once and hidden while the
+// tile itself is loaded, so there are no empty gaps while tiles download; and the squares around Boston that the
+// 3D model doesn't cover (Cambridge, Brookline, ...), with the town's name written on the photo.
+const overviewGroup = new THREE.Group();
+scene.add(overviewGroup);
+const noDataMeshes = [];
+function flatPicture(bounds, z, url) {
+  const [left, right, bottom, top] = bounds;
+  const geometry = new THREE.PlaneGeometry(right - left, top - bottom);
+  geometry.translate((left + right) / 2, (bottom + top) / 2, z);
+  const texture = new THREE.TextureLoader().load(url, () => render());
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: texture }));
+}
+
+function setUpTiles(manifest) {
+  const size = manifest.tile_size || 5000;
+  const [x0, , y0] = manifest.tiles[0].bounds;                     // bounds: left, right, bottom, top
+  for (const entry of manifest.tiles) {
+    const [left, , bottom] = entry.bounds;
+    const tile = { name: entry.name, entry, bounds: entry.bounds, status: "idle", layers: [], terrain: null,
+                   terrainCollision: null, table: null, waiting: [], picture: null };
+    if (entry.thumb) {
+      tile.picture = flatPicture(entry.bounds, entry.ground_ft ?? 0, `data/${entry.thumb}`);
+      overviewGroup.add(tile.picture);
+    }
+    tileStates.set(entry.name, tile);
+    tilesByCell.set(`${Math.round((left - x0) / size)},${Math.round((bottom - y0) / size)}`, tile);
+  }
+  for (const square of manifest.no_data || []) {
+    const mesh = flatPicture(square.bounds, square.ground_ft ?? 0, `data/${square.image}`);
+    mesh.userData.noData = square;
+    noDataMeshes.push(mesh);
+    overviewGroup.add(mesh);
+  }
+  noDataCredit = (manifest.credits || []).join(". ");
+  // The rays' data area (rays.js, distanceToEdge): the tiles loaded now.
+  world.area = { x0, y0, size, has: (i, j) => tilesByCell.get(`${i},${j}`)?.status === "loaded" };
+}
+
+// How far (ft) the point x, y is from a tile, seen from above (0 inside it).
+function tileDistance(tile, x, y) {
+  const [left, right, bottom, top] = tile.bounds;
+  return Math.hypot(Math.max(left - x, 0, x - right), Math.max(bottom - y, 0, y - top));
+}
+
+// The tiles within radius ft of x, y, nearest first.
+function tilesNear(x, y, radius) {
+  return [...tileStates.values()].filter((tile) => tileDistance(tile, x, y) <= radius)
+    .sort((a, b) => tileDistance(a, x, y) - tileDistance(b, x, y));
+}
+
+let tileUpdateTimer = null;
+function scheduleTileUpdate() {
+  clearTimeout(tileUpdateTimer);
+  tileUpdateTimer = setTimeout(updateTiles, 200);
+}
+
+// How far (ft) around the point the camera looks at tiles are loaded: farther when zoomed out.
+function loadRadius() {
+  return THREE.MathUtils.clamp(STREAM.radiusPerDistance * camera.position.distanceTo(controls.target),
+                               STREAM.minRadiusFt, STREAM.maxRadiusFt);
+}
+
+function updateTiles() {
+  if (!tileStates.size) return;
+  refreshColoredCount();
+  const { x, y } = controls.target;
+  const radius = loadRadius();
+  const wanted = tilesNear(x, y, radius);
+  // Tiles asked for directly (loadTileSoon: a saved spot, the spot's checks) first, then the wanted ones, nearest
+  // first. A tile waiting in the queue that isn't wanted any more (the camera moved on) is dropped.
+  const asked = tileQueue.filter((tile) => tile.waiting.length > 0);
+  tileQueue = [...asked, ...wanted.filter((tile) => tile.status === "idle" && !asked.includes(tile))];
+  pumpTiles();
+
+  const loaded = [...tileStates.values()].filter((tile) => tile.status === "loaded");
+  const unneeded = loaded.filter((tile) => !pinnedTiles.has(tile) && !wanted.includes(tile))
+    .sort((a, b) => tileDistance(b, x, y) - tileDistance(a, x, y));    // farthest first
+  let count = loaded.length;
+  for (const tile of unneeded) {
+    // A tile still on screen stays (so the far part of a tilted view doesn't vanish), unless far too many are loaded.
+    if (tileInView(tile) && count <= STREAM.maxLoadedInView) continue;
+    if (tileDistance(tile, x, y) > radius + STREAM.keepExtraFt || count > STREAM.maxLoaded) {
+      unloadTile(tile);
+      count -= 1;
+    }
+  }
+}
+
+function pumpTiles() {
+  while (downloading < STREAM.downloadsAtOnce && tileQueue.length) {
+    const tile = tileQueue.shift();
+    if (tile.status !== "idle") continue;
+    downloading += 1;
+    loadTile(tile).finally(() => { downloading -= 1; pumpTiles(); });
+  }
+}
+
+// Load this tile as soon as possible, whatever the camera shows. Out: a promise, done when it is loaded (or failed).
+function loadTileSoon(tile) {
+  if (!tile || tile.status === "loaded" || tile.status === "failed") return Promise.resolve();
+  const done = new Promise((resolve) => tile.waiting.push(resolve));
+  if (tile.status === "idle") {
+    tileQueue = [tile, ...tileQueue.filter((other) => other !== tile)];
+    pumpTiles();
+  }
+  return done;
+}
+
+async function loadTile(tile) {
+  tile.status = "loading";
+  try {
+    const [table, current, future] = await Promise.all([
+      tileTable(tile),
+      readTileFile(`data/${tile.entry.file}`),
+      tile.entry.future_file ? readTileFile(`data/${tile.entry.future_file}`) : null,
+    ]);
+    const { header, arrays } = current;
+    tile.terrain = makeTerrain(header, arrays.terrain_heights, `data/${tile.entry.photo}`);
+    await tile.terrain.userData.photoReady;
+    tile.terrainCollision = buildTerrainCollision(tile.terrain.geometry);
+    world.terrains.push(tile.terrainCollision);
+    scene.add(tile.terrain);
+    tile.layers.push(addLayer("current", tile, header, arrays, table.current, tile.terrain.userData.photo));
+    if (future) tile.layers.push(addLayer("future", tile, future.header, future.arrays, table.future));
+    tile.status = "loaded";
+    if (tile.picture) tile.picture.visible = false;                // the real tile is there now
+  } catch (error) {                                                // the other tiles still load; this one stays empty
+    console.error(`Tile ${tile.name}:`, error);
+    unloadTile(tile);                                              // whatever part of it was added
+    tile.status = "failed";
+    failedTiles.push(tile.name);
+    say(`Couldn't load ${failedTiles.join(", ")}: that area is empty. Reload the page to try again.`);
+  }
+  for (const resolve of tile.waiting.splice(0)) resolve();
+  refreshColoredCount();
+  lastHiddenCheck = "";                                            // street names: new buildings may hide some
+  render();
+}
+
+// Take a tile off the map and free its memory on the graphics card. Its building rows stay (Saved, Recent and
+// search still know them); they are drawn again when the tile loads again.
+function unloadTile(tile) {
+  for (const layer of tile.layers) {
+    scene.remove(layer.mesh);
+    layer.mesh.geometry.dispose();
+    disposeFacade(layer.mesh);
+    layer.collision.geometry.dispose();
+    for (const row of layer.rows) if (row.layerRef === layer) row.layerRef = null;
+  }
+  world.layers = world.layers.filter((layer) => !tile.layers.includes(layer));
+  if (tile.terrain) {
+    scene.remove(tile.terrain);
+    tile.terrain.geometry.dispose();
+    tile.terrain.material.map?.dispose();
+    tile.terrain.material.dispose();
+    world.terrains = world.terrains.filter((collision) => collision !== tile.terrainCollision);
+  }
+  tile.layers = [];
+  tile.terrain = tile.terrainCollision = null;
+  tile.status = "idle";
+  if (tile.picture) tile.picture.visible = true;                   // its flat picture again, until it loads again
+  if (matches.length) updateMatchMarkers();                       // and the dots of its highlighted buildings
+  render();
+}
+
+// ---- the building rows: search.json first, each tile's table (tiles/<tile>.json) when it is needed
+
+// search.json: every building of today, as a stub row (rowsBySavedKey).
+function loadSearchIndex(data) {
+  const at = Object.fromEntries(data.columns.map((column, i) => [column, i]));
+  searchRows = data.rows.map((values) => {
+    const id = values[at.id];
+    const known = rowsBySavedKey.get(id);                          // its tile's table came first
+    if (known) {
+      if (at.flags !== undefined) {
+        known.res_use = (values[at.flags] & 2) !== 0;
+        known.is_part = (values[at.flags] & 4) !== 0;
+        known.center = values[at.cx] == null ? null : [values[at.cx] * 10, values[at.cy] * 10];
+      }
+      return known;
+    }
+    const row = { stub: true, layer: "current", id, name: values[at.name], sam_address: values[at.sam_address],
+                  tile: data.tiles[values[at.tile]], index: values[at.index], height_ft: values[at.height_ft] };
+    if (at.flags !== undefined) {                                  // what Highlight and Min. floors need (city-wide)
+      const flags = values[at.flags];
+      row.struct_type = flags & 1 ? "Building" : "Structure";      // (the real type comes with the tile's table)
+      row.floor_count = values[at.floors];
+      row.land_use_code = values[at.use];
+      row.res_use = (flags & 2) !== 0;
+      row.is_part = (flags & 4) !== 0;
+      row.center = values[at.cx] == null ? null : [values[at.cx] * 10, values[at.cy] * 10];
+    }
+    row.searchName = searchText(row);
+    rowsBySavedKey.set(id, row);
+    return row;
+  });
+}
+
+// A tile's building table, read once. Out: (a promise of) { current: [rows], future: [rows] } by building number.
+function tileTable(tile) {
+  tile.table ||= readBuildingTable(`data/${tile.entry.table}`).then((rows) => mergeTable(tile, rows))
+    .catch((error) => { tile.table = null; throw error; });         // (tried again next time)
+  return tile.table;
+}
+
+// The whole rows of a building's tile, merged into the stub row (row.box etc. are there afterwards).
+async function rowDetails(row) {
+  const tile = tileStates.get(row.tile);
+  if (!tile) return;
+  try { await tileTable(tile); } catch (error) { console.error(error); }
+}
+
+// A tile table's rows become the building rows: a building search.json made a stub for keeps its object (filled in
+// here), so everything pointing at it stays right. Then what the page adds to each row.
+function mergeTable(tile, rows) {
+  const table = { current: [], future: [] };
+  const merged = [];
+  for (const full of rows) {
+    full.tile = tile.name;
+    const key = savedKey(full);
+    const known = rowsBySavedKey.get(key);
+    let row = full;
+    if (known && known.tile === tile.name) {                       // (the same Model_ID in two tiles stays two rows)
+      delete known.stub;
+      row = Object.assign(known, full);
+    } else if (!known) {
+      rowsBySavedKey.set(key, row);
+    }
+    prepareRow(row);
+    table[row.layer][row.index] = row;
+    merged.push(row);
+  }
+  if (streetLabels.length) nameByNearestStreet(merged);
+  linkParts(merged);
+  return table;
+}
+
+function prepareRow(row) {
+  if (!row.name && row.address) row.name = row.address;            // unnamed in the catalog: its parcel's address
+  // Walls, docks and bridges have no floors: not the count estimated from their height, nor their parcel's.
+  if (row.struct_type && !isBuilding(row)) row.floor_count = row.floor_source = row.floors = null;
+  row.searchName = searchText(row);
+  if (row.layer === "current" && unitsData?.buildings?.[row.id]) attachBuildingUnits(unitsData, new Map([[row.id, row]]), clean);
+}
+
+// Parts of one building (building_groups.csv, via part_of): each part points to its main model and the main model
+// lists its parts, so a click on any part selects, colors and describes the whole building. (export_web.py already
+// gave the parts their main model's wall material.) A part and its main model can be in different tiles: the link
+// is made when both are loaded.
+const partsWaiting = new Map();  // main model's id -> parts whose main model's table isn't loaded yet
+function linkParts(rows) {
+  const link = (part, main) => {
+    if (part.main === main) return;
+    part.main = main;
+    (main.parts ||= []).push(part);
   };
-  return [...tiles].sort((a, b) => distance(a) - distance(b));
+  for (const row of rows) {
+    if (row.layer !== "current") continue;
+    // (A wall is never part of a building: it stays a wall, grey and without saving.)
+    if (row.part_of && row.part_of !== row.id && isBuilding(row)) {
+      const main = rowsBySavedKey.get(row.part_of);
+      if (main && !main.stub) link(row, main);
+      else partsWaiting.set(row.part_of, [...(partsWaiting.get(row.part_of) || []), row]);
+    }
+    for (const part of partsWaiting.get(row.id) || []) link(part, row);
+    partsWaiting.delete(row.id);
+  }
 }
+
+// building_units.json: on the rows known now, and (prepareRow) on those whose table loads later.
+function attachUnits(data) {
+  unitsData = data;
+  const rows = new Map(Object.keys(data.buildings || {}).map((id) => [id, rowsBySavedKey.get(id)]).filter(([, row]) => row));
+  attachBuildingUnits(data, rows, clean);
+}
+
+// building_sites.json (export_web.py, data/building_sites.csv): the buildings' own websites, by Model_ID ->
+// [url, availability page or null, "rental" / "condo" / "mixed" or null, the building's own name or null]. Kept on
+// the row as row.site.
+function attachSites(data) {
+  for (const [id, [url, availability, kind, name]] of Object.entries(data || {})) {
+    const row = rowsBySavedKey.get(id);
+    if (row) row.site = { url, availability, kind, name };
+  }
+}
+
+// The click box's line for the building's own website: "Building website (Ora Seaport, rentals)   Availability".
+// The name is given only when the model is called something else ("Parcel K").
+function siteLinkElements(row) {
+  if (!row.site) return [];
+  const link = (href, text) => el("a", { href, target: "_blank", rel: "noopener" }, text);
+  const kind = { rental: "rentals", condo: "condos", mixed: "rentals and condos" }[row.site.kind];
+  const name = row.site.name && row.site.name !== nameOf(row) ? row.site.name : null;
+  const about = [name, kind].filter(Boolean).join(", ");
+  return [el("div", { className: "small site-links" }, link(row.site.url, "Building website"), about ? ` (${about})` : "",
+    ...(row.site.availability ? ["   ", link(row.site.availability, "Availability")] : []))];
+}
+
+// The tile of a saved key: a Model_ID's from search.json, a future building's from its key ("future/<tile>/3").
+const tileOfKey = (key) => (key.includes("/") ? key.split("/")[1] : rowsBySavedKey.get(key)?.tile);
 
 async function main() {
   setView(STYLE.startView);
   render();
   const manifest = await (await fetch("data/manifest.json")).json();
+  if (!manifest.search) throw new Error("these data files are from an older export_web.py: run it again");
+  setUpTiles(manifest);
+  $("floors-slider").max = Math.max(1, manifest.max_floor_count || 0);   // up to the tallest building
+  updateLegend();
 
-  // The building table downloads alongside the first tiles; each tile waits for it only before it is added.
-  let rows = [];
-  const rowsReady = readBuildingTable("data/buildings.json").then((table) => {
-    rows = table;
-    const rowsByKey = new Map();
-    for (const row of rows) {
-      if (!row.name && row.address) row.name = row.address;          // unnamed in the catalog: its parcel's address
-      // Walls, docks and bridges have no floors: not the count estimated from their height, nor their parcel's.
-      if (row.struct_type && !isBuilding(row)) row.floor_count = row.floor_source = row.floors = null;
-      row.searchName = searchText(row);
-      rowsByKey.set(`${row.layer}/${row.tile}/${row.index}`, row);
-    }
-    // Parts of one building (building_groups.csv, via part_of): each part points to its main model and the
-    // main model lists its parts, so a click on any part selects, colors and describes the whole building.
-    const currentById = new Map(rows.filter((row) => row.layer === "current").map((row) => [row.id, row]));
-    for (const row of rows) {
-      // (A wall is never part of a building: it stays a wall, grey and without saving.)
-      const main = row.layer === "current" && row.part_of && isBuilding(row) ? currentById.get(row.part_of) : null;
-      if (!main || main === row) continue;
-      row.main = main;
-      (main.parts ||= []).push(row);
-      // The whole building in one wall material (facade.js): a part's own property record can say otherwise
-      // (53 Beacon St, brick, drawn inside 52 Beacon St's concrete), which looked like two buildings.
-      row.material = main.material;
-      row.ext_finish = main.ext_finish;
-    }
-    currentRows = rows.filter((row) => row.layer === "current");
-    $("floors-slider").max = Math.max(1, ...currentRows.map((row) => row.floor_count ?? 0));   // up to the tallest
-    updateLegend();
-    for (const row of rows) rowsBySavedKey.set(savedKey(row), row);  // the places saved in this browser,
-    savedPlaces = readSaved();                                       // read before anything can be saved
-    drawSaved();
-    recentKeys = readRecent();
-    drawRecent();
-    return rowsByKey;
-  });
+  // The tiles around the start view start downloading at once; search.json, street names and units alongside.
+  updateTiles();
+  const firstTiles = [...tileQueue, ...[...tileStates.values()].filter((tile) => tile.status === "loading")];
+  const json = (name) => fetchBytes(`data/${name}`).then((bytes) => JSON.parse(new TextDecoder().decode(bytes)));
+  const searchReady = json(manifest.search);
+  const streetsReady = manifest.streets ? json(manifest.streets) : null;
+  const unitsReady = manifest.building_units ? json(manifest.building_units) : null;   // export_web.py --with-units
+  const sitesReady = manifest.building_sites ? json(manifest.building_sites).catch(() => null) : null;
 
-  const queue = nearestFirst(manifest.tiles);
-  let done = 0;                                                    // (no progress box: tiles just appear)
-  const area = { xMin: Infinity, xMax: -Infinity, yMin: Infinity, yMax: -Infinity };
-  const failed = [];                                               // tiles that couldn't load, even after retries
-  const progress = () => {};
-  async function loadTiles() {
-    while (queue.length > 0) {
-      const tile = queue.shift();
-      try { await loadTile(tile); }
-      catch (error) {                                              // the other tiles still load; this one stays empty
-        console.error(`Tile ${tile.name}:`, error);
-        failed.push(tile.name);
-      }
-      progress();
-    }
-  }
-  async function loadTile(tile) {
-    const [current, future] = await Promise.all([
-      readTileFile(`data/${tile.file}`),
-      tile.future_file ? readTileFile(`data/${tile.future_file}`) : null,
-    ]);
-    const rowsByKey = await rowsReady;
-    const { header, arrays } = current;
-    const terrain = makeTerrain(header, arrays.terrain_heights, `data/${tile.photo}`);
-    world.terrains.push(buildTerrainCollision(terrain.geometry));
-    scene.add(terrain);
-    const [left, right, bottom, top] = header.terrain.bounds;       // the data area = the box around all tiles
-    Object.assign(area, { xMin: Math.min(area.xMin, left), xMax: Math.max(area.xMax, right),
-                          yMin: Math.min(area.yMin, bottom), yMax: Math.max(area.yMax, top) });
-    addLayer("current", tile.name, header, arrays, rowsByKey, terrain.userData.photo);
-    if (future) addLayer("future", tile.name, future.header, future.arrays, rowsByKey);
-    done += 1;
-    render();
-  }
-  await Promise.all(Array.from({ length: TILE_DOWNLOADS_AT_ONCE }, loadTiles));
-  if (failed.length === manifest.tiles.length) throw new Error("no tile could be loaded");
-  await rowsReady;                                                 // (already done unless there were no tiles)
-  world.area = area;
-  tilesLoading = false;
+  loadSearchIndex(await searchReady);
+  if (sitesReady) attachSites(await sitesReady);
+  if (filterActive()) updateMatches(true);
+  if (unitsReady) attachUnits(await unitsReady);
+  // The places saved in this browser (read before anything can be saved) and the recent buildings: their tiles'
+  // tables first, for their names, boxes and details.
+  savedPlaces = readSaved();
+  recentKeys = readRecent();
+  const tables = new Set([...savedPlaces.map((place) => place.key), ...recentKeys].map(tileOfKey).filter(Boolean));
+  await Promise.all([...tables].map((name) => tileStates.has(name) && tileTable(tileStates.get(name)).catch(() => null)));
+  drawSaved();
+  drawRecent();
 
-  // Notebook 8's extras, if export_web.py wrote them.
-  if (manifest.streets) {
-    loadStreets(await (await fetch(`data/${manifest.streets}`)).json());
-    nameByNearestStreet(rows);
+  if (streetsReady) {                                              // Notebook 8's street names
+    loadStreets(await streetsReady);
+    nameByNearestStreet(rowsBySavedKey.values());
     drawRecent();
     drawSaved();
-  }
-  if (manifest.building_units) {                                   // export_web.py --with-units
-    const rowsById = new Map(currentRows.map((row) => [row.id, row]));
-    attachBuildingUnits(await (await fetch(`data/${manifest.building_units}`)).json(), rowsById, clean);
   }
   controlsChanged();
 
-  // Only a problem is mentioned, on the message line under the search.
-  if (failed.length) say(`Couldn't load ${failed.join(", ")}: that area is empty. Reload the page to try again.`);
+  await Promise.all(firstTiles.map((tile) => loadTileSoon(tile)));
+  if (firstTiles.length && firstTiles.every((tile) => tile.status === "failed")) throw new Error("no tile could be loaded");
+  firstTilesLoaded = true;
 }
+let firstTilesLoaded = false;    // (for the tests: the tiles around the start view are in)
 
 // --- the ? button: the help box
 const helpBox = $("help"), helpButton = $("help-button");
@@ -2007,7 +2526,7 @@ document.addEventListener("keydown", (event) => { if (event.key === "Escape") sh
 
 // --- for the bug tests (web/tests): only with ?test in the address, a few read-only looks into the page.
 if (new URLSearchParams(location.search).has("test")) {
-  const rowById = (id) => currentRows.find((row) => row.id === id) || null;
+  const rowById = (id) => loadedCurrentRows().find((row) => row.id === id) || null;
   // The stored bytes are linear (rgb255): give back the page's own "#rrggbb" that was turned into them.
   const hex = (layer, i) => {
     const bytes = layer.buildingColors.subarray(i * 3, i * 3 + 3);
@@ -2015,17 +2534,45 @@ if (new URLSearchParams(location.search).has("test")) {
     return `rgb(${[...bytes].join(",")})`;
   };
   window.cityTest = {
-    ready: () => !tilesLoading && currentRows.length > 0,
+    ready: () => firstTilesLoaded && loadedCurrentRows().length > 0,
     style: STYLE,
-    // Open a building's info box (as a click does) and give back what Copy address would copy.
-    selectByName: (name) => {
-      const named = currentRows.filter((r) => clean(r.name || "") === clean(name));
+    // Every tile and whether it is loaded now ("idle", "loading", "loaded", "failed"), and its buildings' names.
+    tiles: () => [...tileStates.values()].map((tile) => ({ name: tile.name, status: tile.status })),
+    // Where on screen (pixels) the middle of a no-data square of this town is, or null if none is in view.
+    noDataScreenPoint: (town) => {
+      for (const mesh of noDataMeshes) {
+        if (mesh.userData.noData.town !== town) continue;
+        const [left, right, bottom, top] = mesh.userData.noData.bounds;
+        const p = new THREE.Vector3((left + right) / 2, (bottom + top) / 2, mesh.userData.noData.ground_ft).project(camera);
+        if (Math.abs(p.x) < 0.95 && Math.abs(p.y) < 0.95 && p.z < 1) {
+          return { x: (p.x + 1) / 2 * window.innerWidth, y: (1 - p.y) / 2 * window.innerHeight };
+        }
+      }
+      return null;
+    },
+    // Where the camera aims, and the tiles updateTiles wants loaded from there (nearest first).
+    view: () => {
+      const radius = loadRadius();
+      return { target: [controls.target.x, controls.target.y], distance: camera.position.distanceTo(controls.target),
+               radius, wanted: tilesNear(controls.target.x, controls.target.y, radius).map((tile) => tile.name),
+               downloading, queue: tileQueue.map((tile) => tile.name) };
+    },
+    // How many dots mark matches whose tile isn't loaded, and how many buildings the list counts.
+    matchMarkers: () => ({ dots: matchMarkers.geometry.getAttribute("position")?.count ?? 0, matches: matches.length }),
+    namesIn: (tileName) => searchRows.filter((row) => row.tile === tileName && row.name).map((row) => row.name),
+    // Open a building's info box (as a click does) and give back what Copy address would copy. Any tile: its
+    // table is read first if needed (a promise, which page.evaluate waits for).
+    selectByName: async (name) => {
+      let named = searchRows.filter((r) => clean(r.name || "") === clean(name));
+      await Promise.all(named.map(rowDetails));
+      named = searchRows.filter((r) => clean(r.name || "") === clean(name));
       const row = named.find(isBuilding) || named[0];                 // walls carry their parcel's address as a name
       if (!row) throw new Error(`no building named ${name}`);
       select(row);
       return addressText(row);
     },
     selectById: (id) => { select(rowById(id)); },
+    listedId: (index) => matchesListed[index]?.id ?? null,        // the id of the list's line number index
     // The color the page gave each building (what goes to the graphics card), as "#rrggbb".
     colors: () => {
       const out = [];
@@ -2043,7 +2590,10 @@ if (new URLSearchParams(location.search).has("test")) {
     },
     // Look at one building from several directions; for each, draw it and return the screen colors of the pixels
     // where a click would land on that building (rays.js pick). The building should look the same in all of them.
-    sampleBuilding: (id, angles = [0, 25, 50, 75, 100, 135, 180, 225, 270, 315], step = 6) => {
+    // Its tile is loaded first if it isn't (only the tiles near the camera are).
+    sampleBuilding: async (id, angles = [0, 25, 50, 75, 100, 135, 180, 225, 270, 315], step = 6) => {
+      const known = rowsBySavedKey.get(id);
+      if (known) await loadTileSoon(tileStates.get(known.tile));
       const row = rowById(id);
       if (!row) throw new Error(`no building ${id}`);
       const gl = renderer.getContext();

@@ -51,7 +51,7 @@ The **?** button at the bottom right explains all of this on the page itself.
 ## How it works, in short
 
 1. **The Python notebooks** read the city's data (about 3 GB) and work out everything the map needs: which building is which, floors, wall directions, street name positions.
-2. **`export_web.py`** shrinks it all into small files in `web/data/` (about 40 MB): the buildings and ground of each map tile, a smaller aerial photo per tile, one table with every building's details, and the street names.
+2. **`export_web.py`** shrinks it all into small files in `web/data/` (about 3 MB per tile): for each map tile its buildings and ground, a smaller aerial photo and a table with its buildings' details; plus a small search list of every building, and the street names. The page downloads only the tiles near where you look.
 3. **The web page** (`web/`) downloads those files and draws the city in the browser. Everything happens on your own computer: the view rays, the sun times and the drawn windows are all worked out in the browser, with no server doing the work.
 4. **What you save** (Saved, notes, Recent) stays in your own browser. Other people and other devices don't see it.
 
@@ -65,7 +65,7 @@ python3 serve.py
 
 Then open **http://localhost:8000**. After a change to the page, reload with **Cmd+Shift+R** so the browser doesn't show an old copy.
 
-To rebuild the data files (only needed when the data or the export changes): `.venv/bin/python export_web.py`, or `--table-only` to rewrite just the building table. This needs the downloaded city data and the Python setup described in [`notebooks/README.md`](notebooks/README.md).
+To rebuild the data files (only needed when the data or the export changes): `.venv/bin/python export_web.py`. Tiles already exported are kept and only new ones are made; `--rebuild` makes them all again, `--table-only` rewrites just the building tables. This needs the downloaded city data and the Python setup described in [`notebooks/README.md`](notebooks/README.md).
 
 ## Good to know
 

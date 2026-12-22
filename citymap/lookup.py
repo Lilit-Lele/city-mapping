@@ -14,6 +14,23 @@ import pandas as pd
 from citymap import loading
 
 
+# export_web.py keeps a compressed copy of each exported tile's catalog.csv here, so the tile's downloaded
+# folder can be deleted afterwards (data/README.md, "After exporting").
+KEPT_CATALOG_DIR = loading.DATA_DIR / "tile_catalogs"
+
+
+def kept_catalog_path(tile):
+    return KEPT_CATALOG_DIR / f"{tile}_catalog.csv.gz"
+
+
+def catalog_path(tile):
+    """The tile's catalog.csv in its download folder, or else the copy export_web.py kept (None if neither)."""
+    downloaded = loading.tile_folder(tile, f"{tile}_BldgModels_OBJ") / "catalog.csv"
+    if downloaded.exists():
+        return downloaded
+    return kept_catalog_path(tile) if kept_catalog_path(tile).exists() else None
+
+
 def load_catalog(tiles):
     """Read the catalog.csv of every tile into one pandas DataFrame (one row per 3D model).
 
@@ -23,8 +40,7 @@ def load_catalog(tiles):
     """
     tables = []
     for tile in tiles:
-        path = loading.DATA_DIR / tile / f"{tile}_BldgModels_OBJ" / "catalog.csv"
-        table = pd.read_csv(path, encoding="utf-8-sig")   # utf-8-sig: skip the invisible BOM marker
+        table = pd.read_csv(catalog_path(tile), encoding="utf-8-sig")   # utf-8-sig: skip the invisible BOM marker
         table["tile"] = tile
         tables.append(table)
     return pd.concat(tables, ignore_index=True)          # one table, rows numbered 0, 1, 2, ...

@@ -3,7 +3,8 @@
 Made in Notebook 7, Step 1b, and moved here so later notebooks (07b, 08) can use it.
 It reads two files:
     data/floor_counts.csv                 made by Notebook 7, Step 1a: one row per 3D model, with its ground,
-                                          height and the city's floor count (if it passed the sanity check)
+                                          height and the city's floor count (if it passed the sanity check).
+                                          export_web.py adds the rows of new tiles (add_missing_counts)
     data/annotations/floor_overrides.csv  your own floor counts for buildings you know (optional)
 
 Where a floor count comes from, first match wins:
@@ -33,6 +34,78 @@ DEFAULT_SETTINGS = {
     "ground_floor_ft": 15.0,             # ... how tall floor 1 is then
 }
 
+
+# ---------------------------------------------------------------- making data/floor_counts.csv (Notebook 7, Step 1a)
+
+ASSESSMENT_FILE = loading.DATA_DIR / "fy2026-property-assessment-data_rev.csv"
+ASSESSMENT_YEAR = "FY2026"
+SANITY = {"min_ft_per_floor": 8.0, "max_ft_per_floor": 25.0}    # a count outside this is flagged and not used
+COUNT_COLUMNS = ["Model_ID", "Parcel_ID", "StructType", "LU", "assessment_floors", "ground_ft", "height_ft",
+                 "ft_per_floor", "check", "source", "data_year"]
+
+
+def parcel_text(value):
+    """The catalog's Parcel_ID as 10-digit text: 503743000.0 -> "0503743000" (None without one)."""
+    if pd.isna(value):
+        return None
+    return str(int(value)).zfill(10)
+
+
+def count_rows(models, ground_at):
+    """The rows of data/floor_counts.csv for some models, made as in Notebook 7, Step 1a.
+
+    In:  models: catalog rows, one per Model_ID, with Model_ID, Parcel_ID, StructType, Centr_X_Ft, Centr_Y_Ft,
+         Z_Max_Ft and Gnd_El_Ft; ground_at(x, y): the terrain height at a point in view coordinates, or None.
+    Out: a DataFrame with COUNT_COLUMNS.
+
+    1. Join each model's parcel to the assessment data (PID). A condo building's main record (CM) carries
+       the floor count; its units (CD) have other PIDs, so they don't match.
+    2. Ground = the terrain under the model's center (the catalog's Gnd_El_Ft is often far off, up to
+       110 ft on hills); the catalog's value only where there's no terrain. Height = top - ground.
+    3. Sanity check: height / floors must be 8-25 ft, otherwise the count is flagged and the height
+       estimate is used instead (source "estimate").
+    """
+    assessment = pd.read_csv(ASSESSMENT_FILE, usecols=["PID", "LU", "RES_FLOOR"], dtype={"PID": str})
+    assessment["PID"] = assessment["PID"].str.rstrip("_")          # "0100001000_" -> "0100001000" (if a year has it)
+    assessment = assessment.drop_duplicates("PID")
+    table = models[["Model_ID", "Parcel_ID", "StructType", "Centr_X_Ft", "Centr_Y_Ft", "Z_Max_Ft", "Gnd_El_Ft"]].copy()
+    table["parcel"] = [parcel_text(value) for value in table["Parcel_ID"]]
+    joined = table.merge(assessment, left_on="parcel", right_on="PID", how="left")
+
+    grounds = []
+    for x, y, catalog_ground in zip(joined["Centr_X_Ft"], joined["Centr_Y_Ft"], joined["Gnd_El_Ft"]):
+        ground = ground_at(x - loading.GLOBAL_ORIGIN[0], y - loading.GLOBAL_ORIGIN[1])
+        grounds.append(catalog_ground if ground is None else ground)
+    joined["ground_ft"] = grounds
+    joined["height_ft"] = joined["Z_Max_Ft"] - joined["ground_ft"]
+
+    has_count = joined["PID"].notna() & joined["RES_FLOOR"].notna() & (joined["RES_FLOOR"] != 0)
+    joined["ft_per_floor"] = (joined["height_ft"] / joined["RES_FLOOR"]).where(has_count)
+    joined["check"] = "ok"
+    joined.loc[joined["ft_per_floor"] < SANITY["min_ft_per_floor"], "check"] = "flagged: under 8 ft per floor"
+    joined.loc[joined["ft_per_floor"] > SANITY["max_ft_per_floor"], "check"] = "flagged: over 25 ft per floor"
+    joined.loc[~has_count, "check"] = "no assessment count"
+
+    rows = joined.rename(columns={"parcel": "Parcel_ID_text", "RES_FLOOR": "assessment_floors"})
+    rows["Parcel_ID"] = rows["Parcel_ID_text"]
+    rows["source"] = ["assessment" if check == "ok" else "estimate" for check in rows["check"]]
+    rows["data_year"] = ASSESSMENT_YEAR
+    return rows[COUNT_COLUMNS].round(2)
+
+
+def add_missing_counts(models, ground_at):
+    """Add the rows of the models that data/floor_counts.csv doesn't have yet (new tiles). Rows already
+    there are kept as they are. Out: how many rows were added."""
+    known = set(pd.read_csv(FLOOR_COUNTS_FILE, usecols=["Model_ID"])["Model_ID"]) if FLOOR_COUNTS_FILE.exists() else set()
+    missing = models[~models["Model_ID"].isin(known)].drop_duplicates("Model_ID")
+    if len(missing) == 0:
+        return 0
+    rows = count_rows(missing, ground_at)
+    rows.to_csv(FLOOR_COUNTS_FILE, mode="a" if known else "w", header=not known, index=False)
+    return len(rows)
+
+
+# ---------------------------------------------------------------- reading it
 
 def read_floor_overrides():
     """Read your override file as {Model_ID: row}. Makes an empty file first if there is none."""

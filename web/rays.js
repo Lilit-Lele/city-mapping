@@ -105,14 +105,31 @@ export function trueBearing(normal) {
 const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 export const compassLabel = (bearing) => COMPASS[Math.floor(((bearing + 22.5) % 360) / 45)];
 
-// How far from start along direction before leaving the data area, seen from above (as rays.distance_to_edge).
+// How far from start along direction before leaving the data area, seen from above (like rays.distance_to_edge).
+// The data area is the tiles loaded now (app.js loads only the tiles near the camera): area = { x0, y0, size,
+// has(i, j) }, the tile grid (tile i, j covers x0 + i * size ... x0 + (i + 1) * size, the same for y) and whether
+// tile i, j is loaded. The ray is followed from tile to tile until it enters one that isn't. The notebooks'
+// version uses one rectangle around all tiles; with every tile of a rectangle loaded the two give the same.
+// Out: a distance along direction (as long as direction itself, 1 = 1 ft); 0 if start isn't on a loaded tile.
 export function distanceToEdge(area, start, direction) {
-  const distances = [];
-  for (const [value, step, low, high] of [[start.x, direction.x, area.xMin, area.xMax], [start.y, direction.y, area.yMin, area.yMax]]) {
-    if (step > 1e-12) distances.push((high - value) / step);
-    else if (step < -1e-12) distances.push((low - value) / step);
+  if (!area) return 0;
+  const { x0, y0, size } = area;
+  let i = Math.floor((start.x - x0) / size), j = Math.floor((start.y - y0) / size);
+  if (!area.has(i, j)) return 0;
+  const dx = direction.x, dy = direction.y;
+  const movesX = Math.abs(dx) > 1e-12, movesY = Math.abs(dy) > 1e-12;
+  if (!movesX && !movesY) return Infinity;                        // straight up or down: never leaves
+  // Distance to the next tile border across x (and across y), and between two such borders.
+  let nextX = movesX ? (x0 + (i + (dx > 0 ? 1 : 0)) * size - start.x) / dx : Infinity;
+  let nextY = movesY ? (y0 + (j + (dy > 0 ? 1 : 0)) * size - start.y) / dy : Infinity;
+  const stepX = movesX ? size / Math.abs(dx) : Infinity, stepY = movesY ? size / Math.abs(dy) : Infinity;
+  for (let crossed = 0; crossed < 100000; crossed++) {
+    let distance;
+    if (nextX < nextY) { distance = nextX; i += dx > 0 ? 1 : -1; nextX += stepX; }
+    else { distance = nextY; j += dy > 0 ? 1 : -1; nextY += stepY; }
+    if (!area.has(i, j)) return distance;
   }
-  return distances.length ? Math.max(0, Math.min(...distances)) : Infinity;
+  return Infinity;
 }
 
 // ------------------------------------------------------------------ the view check

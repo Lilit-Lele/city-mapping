@@ -79,6 +79,13 @@ export function useFacade(mesh, building, rows, baseMaterial, roofPhoto = null) 
   mesh.material = facadeMaterial(baseMaterial, rows, roofPhoto);
 }
 
+// A tile taken off the map (app.js, unloadTile): free its material and building texture on the graphics card.
+// (The roof photo belongs to the terrain, which frees it.)
+export function disposeFacade(mesh) {
+  mesh.material.userData.facadeData?.dispose();
+  mesh.material.dispose();
+}
+
 // Tiles without a roof photo still need a texture in its place (one shader program for all tiles).
 const NO_PHOTO = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
 NO_PHOTO.needsUpdate = true;
@@ -166,6 +173,7 @@ function buildingTexture(rows) {
 function facadeMaterial(baseMaterial, rows, roofPhoto) {
   const material = baseMaterial.clone();
   const facadeData = { value: buildingTexture(rows) };
+  material.userData.facadeData = facadeData.value;              // freed with the material (disposeFacade)
   const [left, right, bottom, top] = roofPhoto ? roofPhoto.bounds : [0, 1, 0, 1];
   const roof = {
     facadeRoofPhoto: { value: roofPhoto ? roofPhoto.texture : NO_PHOTO },

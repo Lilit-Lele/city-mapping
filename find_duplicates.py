@@ -1,13 +1,21 @@
-"""Find 3D buildings that are modeled more than once, and write a list to review (nothing is removed).
+"""Find 3D buildings that are modeled more than once, and write a list to review.
 
 Run it from the project folder, with the project's Python:
 
-    .venv/bin/python find_duplicates.py                  # all tiles of config.BLOCK_TILES (the web page's)
+    .venv/bin/python find_duplicates.py                  # every tile of the web page (web/data/manifest.json)
     .venv/bin/python find_duplicates.py BOS_I_6          # only some tiles (quick test)
 
-It only READS data/ (the tiles' catalog.csv and the building cache in data/cache/, made by the notebooks
-or export_web.py) and WRITES one file: data/duplicates_review.csv. Open it in a spreadsheet, look at the
-rows (the Google Maps link shows the place), and write keep / drop / not a duplicate in "your_decision".
+It READS the tiles' catalogs and buildings (the cache in data/cache/ if a tile still has it, otherwise the
+exported web file) and WRITES one file: data/duplicates_review.csv. Open it in a spreadsheet, look at the
+rows (the Google Maps link shows the place), and write a decision in "your_decision" if you disagree.
+
+What the web page does with it (export_web.py, dropped_duplicates): for "same_building" and "two_versions"
+rows, model b (the older one) is left out of the map, and anything only it has (a name, a parcel, ...) is
+copied to model a. "your_decision" changes that for one row: "keep both" (or "not a duplicate") leaves both
+in, "drop a" leaves out a instead of b. The other categories are only listed.
+
+Run again, it keeps your decisions, and keeps the rows of models the map leaves out already (they aren't in
+the web files any more, so they couldn't be found again).
 
 Every building's outline is its 3D model seen from above (like footprints.model_shape): all its triangles
 flattened onto the ground and merged into one shape. Two models are compared by how much their outlines
@@ -30,6 +38,8 @@ outlines that cover the same ground are compared.
 """
 import argparse
 import csv
+import functools
+import json
 import sys
 import time
 
@@ -73,12 +83,21 @@ def read_catalog_rows(tile):
     return rows, lowercase
 
 
+@functools.cache
+def exported_tiles():
+    """The tiles of the web page (export_web.previous_export), read once."""
+    return export_web.previous_export(export_web.OUT_DIR)
+
+
 def outlines(tile):
     """Every Current model of a tile seen from above: {Model_ID: (shape, z_min, z_max)}, from the cache."""
     path = loading.cache_path(tile)
-    if not path.exists():
-        print(f"  {tile}: no cache file {path.name} (run export_web.py or the notebooks first): skipped")
-        return {}
+    if not path.exists():                                     # the export deletes it: use the web file
+        exported = exported_tiles().get(tile)
+        if exported is None:
+            print(f"  {tile}: no cache file and not exported (run export_web.py first): skipped")
+            return {}
+        return export_web.tile_outlines(export_web.OUT_DIR / exported["entry"]["file"], exported["layers"]["current"][0])
     with np.load(path) as data:
         if not np.array_equal(data["origin"], loading.GLOBAL_ORIGIN):
             print(f"  {tile}: the cache was made with another origin: skipped")
@@ -90,24 +109,33 @@ def outlines(tile):
     p0 = f0 = 0
     for model_id, pc, fc in zip(ids, point_counts, face_counts):
         pts = points[p0:p0 + pc]
-        tri = pts[faces[f0:f0 + fc]][:, :, :2]                   # (triangles, 3, x/y)
+        triangles = faces[f0:f0 + fc]
         p0 += pc
         f0 += fc
-        if len(pts) == 0:
-            continue
-        # Area seen from above of each triangle: walls are ~0 and are left out.
-        a = 0.5 * np.abs((tri[:, 1, 0] - tri[:, 0, 0]) * (tri[:, 2, 1] - tri[:, 0, 1])
-                         - (tri[:, 2, 0] - tri[:, 0, 0]) * (tri[:, 1, 1] - tri[:, 0, 1]))
-        tri = tri[a > 0.01]
-        if len(tri) == 0:
-            continue
-        flat = shapely.polygons(np.concatenate([tri, tri[:, :1]], axis=1))
-        shape = shapely.union_all(shapely.make_valid(flat))
-        shape = shape.buffer(CRACK_FT / 2, join_style="mitre").buffer(-CRACK_FT / 2, join_style="mitre")
-        if shape.is_empty:
-            continue
-        shapes[model_id] = (shape, float(pts[:, 2].min()), float(pts[:, 2].max()))
+        outline = outline_of(pts, triangles)
+        if outline is not None:
+            shapes[model_id] = outline
     return shapes
+
+
+def outline_of(pts, triangles):
+    """One model seen from above: (shape, z_min, z_max), or None if it has no roof or floor area.
+    pts: (points, 3) in feet; triangles: (triangles, 3) numbers of points in pts."""
+    if len(pts) == 0 or len(triangles) == 0:
+        return None
+    tri = pts[triangles][:, :, :2]                               # (triangles, 3, x/y)
+    # Area seen from above of each triangle: walls are ~0 and are left out.
+    a = 0.5 * np.abs((tri[:, 1, 0] - tri[:, 0, 0]) * (tri[:, 2, 1] - tri[:, 0, 1])
+                     - (tri[:, 2, 0] - tri[:, 0, 0]) * (tri[:, 1, 1] - tri[:, 0, 1]))
+    tri = tri[a > 0.01]
+    if len(tri) == 0:
+        return None
+    flat = shapely.polygons(np.concatenate([tri, tri[:, :1]], axis=1))
+    shape = shapely.union_all(shapely.make_valid(flat))
+    shape = shape.buffer(CRACK_FT / 2, join_style="mitre").buffer(-CRACK_FT / 2, join_style="mitre")
+    if shape.is_empty:
+        return None
+    return shape, float(pts[:, 2].min()), float(pts[:, 2].max())
 
 
 def parcel_addresses(tiles):
@@ -238,15 +266,45 @@ def find(tiles):
     return out
 
 
+def pair_key(row):
+    """A row's two models, in either order: (tile, Model_ID) of side a and of side b."""
+    return frozenset([(row.get("a_tile"), row.get("a_model_id")), (row.get("b_tile"), row.get("b_model_id"))])
+
+
+def carry_over(rows):
+    """Keep what an earlier data/duplicates_review.csv had that this run can't know:
+    - your_decision, for the same two models;
+    - the rows of models the web page leaves out already (manifest "dropped"): they aren't in the web
+      files any more, so this run doesn't find them, but the export still needs their rows."""
+    if not OUT_PATH.exists():
+        return rows
+    with open(OUT_PATH, newline="", encoding="utf-8-sig") as f:
+        old = list(csv.DictReader(f))
+    decisions = {pair_key(row): row["your_decision"] for row in old if (row.get("your_decision") or "").strip()}
+    for row in rows:
+        if pair_key(row) in decisions:
+            row["your_decision"] = decisions[pair_key(row)]
+    dropped = {(entry["name"], model_id) for entry in
+               json.loads((export_web.OUT_DIR / "manifest.json").read_text(encoding="utf-8"))["tiles"]
+               for model_id in entry.get("dropped", [])} if (export_web.OUT_DIR / "manifest.json").exists() else set()
+    found = {pair_key(row) for row in rows}
+    kept = [row for row in old if pair_key(row) not in found and pair_key(row) & dropped]
+    if kept:
+        print(f"Kept {len(kept)} row(s) of the earlier list whose model the web page already leaves out.")
+    return rows + kept
+
+
 def side(prefix, building):
     return {f"{prefix}_{k}": v for k, v in describe(building).items()}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("tiles", nargs="*", default=config.BLOCK_TILES)
+    parser.add_argument("tiles", nargs="*", help="tile names (default: every tile of the web page)")
     args = parser.parse_args()
-    rows = find(args.tiles)
+    tiles = args.tiles or list(exported_tiles()) or config.BLOCK_TILES
+    rows = find(tiles)
+    rows = carry_over(rows)
     with open(OUT_PATH, "w", newline="", encoding="utf-8-sig") as f:   # -sig: Excel reads the accents right
         writer = csv.DictWriter(f, fieldnames=COLUMNS, extrasaction="ignore")
         writer.writeheader()

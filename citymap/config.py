@@ -5,7 +5,8 @@
 # Tiles listed here but not downloaded into data/ are skipped with a message.
 TILES = [
     # Central block, 5 columns x 3 rows: Back Bay, downtown, South End, South Boston, Roxbury
-    # (column J added later; the block stays a full rectangle, which rays.model_area relies on)
+    # (column J added later; the block stays a full rectangle, which the notebooks' rays.model_area relies on.
+    # The web page doesn't need a rectangle: its view and sun checks follow the tiles one by one.)
     "BOS_F_4", "BOS_G_4", "BOS_H_4", "BOS_I_4", "BOS_J_4",
     "BOS_F_5", "BOS_G_5", "BOS_H_5", "BOS_I_5", "BOS_J_5",
     "BOS_F_6", "BOS_G_6", "BOS_H_6", "BOS_I_6", "BOS_J_6",

@@ -36,9 +36,20 @@ GROUND_IMAGES = {
 DEFAULT_STATUSES = {"Current"}
 
 
+def tile_folder(tile, name):
+    """The folder `name` of a tile's download: data/<tile>/<name>, or one level deeper, data/<tile>/<any>/<name>
+    (data/sort_downloads.sh puts each download in its own folder: data/BOS_K_4/Terrain_OBJ/BOS_K_4_TerrainMesh_2011_OBJ).
+    Returns the first form if neither exists, so error messages name the usual place."""
+    direct = DATA_DIR / tile / name
+    if direct.exists():
+        return direct
+    deeper = sorted((DATA_DIR / tile).glob(f"*/{name}"))
+    return deeper[0] if deeper else direct
+
+
 def read_catalog(tile):
     """Return the tile's catalog.csv as a dict: Model_ID -> row (a dict of column -> text)."""
-    path = DATA_DIR / tile / f"{tile}_BldgModels_OBJ" / "catalog.csv"
+    path = tile_folder(tile, f"{tile}_BldgModels_OBJ") / "catalog.csv"
     with open(path, encoding="utf-8-sig") as f:      # utf-8-sig: the file starts with an invisible BOM marker
         return {row["Model_ID"]: row for row in csv.DictReader(f)}
 
@@ -49,17 +60,23 @@ def load_building_meshes(tile, statuses=DEFAULT_STATUSES):
     A model is loaded if at least one of its catalog rows has a Status in `statuses`. (A few Model_IDs
     have several rows, e.g. one 3D file holding several buildings; Notebook 5, Step 2.4.)
     """
-    path = DATA_DIR / tile / f"{tile}_BldgModels_OBJ" / "catalog.csv"
+    path = tile_folder(tile, f"{tile}_BldgModels_OBJ") / "catalog.csv"
     wanted_ids = []                                   # in file order, each Model_ID once
     with open(path, encoding="utf-8-sig") as f:
         for row in csv.DictReader(f):
             if row["Status"] in statuses and row["Model_ID"] not in wanted_ids:
                 wanted_ids.append(row["Model_ID"])
-    zip_dir = DATA_DIR / tile / f"{tile}_BldgModels_OBJ" / "objz"
+    zip_dir = tile_folder(tile, f"{tile}_BldgModels_OBJ") / "objz"
     meshes = {}
     for model_id in wanted_ids:
-        with zipfile.ZipFile(zip_dir / f"{model_id}_OBJ.zip") as zf:
-            obj_bytes = zf.read(f"{model_id}.obj")
+        # Each model is objz/<id>_OBJ.zip as downloaded, or objz/<id>_OBJ/<id>.obj if it was unzipped
+        # (unzip_and_clean.sh unzips every zip it finds, these included).
+        unzipped = zip_dir / f"{model_id}_OBJ" / f"{model_id}.obj"
+        if unzipped.exists():
+            obj_bytes = unzipped.read_bytes()
+        else:
+            with zipfile.ZipFile(zip_dir / f"{model_id}_OBJ.zip") as zf:
+                obj_bytes = zf.read(f"{model_id}.obj")
         meshes[model_id] = trimesh.load(io.BytesIO(obj_bytes), file_type="obj",
                                         skip_materials=True, force="mesh")
     return meshes
@@ -84,7 +101,7 @@ def load_terrain(tile, origin=GLOBAL_ORIGIN):
     The texture referenced by its materials.mtl is skipped. To paint an image on it, use
     add_texture_coordinates (or load_tile, which does everything).
     """
-    path = DATA_DIR / tile / f"{tile}_TerrainMesh_2011_OBJ" / f"{tile}_TerrainMesh_2011.obj"
+    path = tile_folder(tile, f"{tile}_TerrainMesh_2011_OBJ") / f"{tile}_TerrainMesh_2011.obj"
     mesh = trimesh.load(path, skip_materials=True, force="mesh")
     return pv.PolyData.from_regular_faces(mesh.vertices - origin, mesh.faces)
 
@@ -114,8 +131,8 @@ def tile_grid_bounds(tile):
 
 def tile_is_downloaded(tile):
     """True if the tile's building and terrain folders are in data/<tile>/ (the minimum load_tile needs)."""
-    buildings = DATA_DIR / tile / f"{tile}_BldgModels_OBJ" / "catalog.csv"
-    terrain = DATA_DIR / tile / f"{tile}_TerrainMesh_2011_OBJ" / f"{tile}_TerrainMesh_2011.obj"
+    buildings = tile_folder(tile, f"{tile}_BldgModels_OBJ") / "catalog.csv"
+    terrain = tile_folder(tile, f"{tile}_TerrainMesh_2011_OBJ") / f"{tile}_TerrainMesh_2011.obj"
     return buildings.exists() and terrain.exists()
 
 
@@ -128,7 +145,7 @@ def ground_image_path(tile, ground):
     Out: a Path to the .jpg file. Its world file (.jgw) sits next to it.
     """
     folder, file_name = GROUND_IMAGES[ground]
-    return DATA_DIR / tile / folder.format(tile=tile) / file_name.format(tile=tile)
+    return tile_folder(tile, folder.format(tile=tile)) / file_name.format(tile=tile)
 
 
 def image_bounds(image_path, origin=GLOBAL_ORIGIN):

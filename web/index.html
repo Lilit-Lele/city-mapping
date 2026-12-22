@@ -66,6 +66,7 @@
     #timeline-hours { position: relative; height: 16px; font-size: 11px; color: var(--muted); }
     #timeline-hours span { position: absolute; transform: translateX(-50%); }
     #timeline-hover { min-height: 1.4em; }
+    .timeline-hint { margin-top: 8px; font-style: italic; color: var(--muted); }
     input[type=range] { flex: 1; min-width: 0; }
     .slider-value { min-width: 3.5em; text-align: right; font-variant-numeric: tabular-nums; }
     .sub-options { margin-left: 22px; }                               /* options that belong to the line above */
@@ -93,6 +94,10 @@
     .saved-list li { display: flex; }
     .saved-list li button.go { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .saved-list li button.tool { width: auto; flex: none; padding: 4px 6px; color: var(--muted); }
+    .saved-list li.current, .saved-list li.current a.site { background: var(--selected-orange); }
+    .saved-list li.current button.go { color: #1b1b1b; font-weight: 600; }
+    .saved-list li a.site { flex: none; padding: 4px 6px; text-decoration: none; border-bottom: 1px solid var(--line); }
+    #match-list { max-height: 240px; }
     /* the note editor under a saved place (the ✎ button) */
     .saved-list li.note-editor { flex-direction: column; gap: 4px; padding: 4px 0 8px; }
     .saved-list li.note-editor textarea { width: 100%; font: inherit; }
@@ -168,6 +173,27 @@
         <span id="floors-value" class="slider-value">off</span>
       </div>
       <div id="legend" class="small"></div>
+      <!-- the buildings Highlight / Min. floors color, in all of Boston or around the view (app.js, updateMatches) -->
+      <div id="matches-box" hidden>
+        <div class="row small">
+          <label for="count-area">Count and list:</label>
+          <select id="count-area">
+            <option value="city">All of Boston</option>
+            <option value="radius">Around the view</option>
+          </select>
+        </div>
+        <div class="row small">
+          <label title="Only buildings with rent or sale information on their own website (leasing or sales)"><input id="sites-only-box" type="checkbox"> Rent/sale info</label>
+        </div>
+        <details id="match-fold" class="fold-small">
+          <summary id="match-summary">Buildings list</summary>
+          <ul id="match-list" class="list saved-list"></ul>
+          <div class="row">
+            <button id="match-more" type="button" hidden>Show more</button>
+            <button id="match-export" type="button" title="Download the list as a CSV file (opens in Excel, Numbers, Google Sheets)">Export list to CSV</button>
+          </div>
+        </details>
+      </div>
       <div class="row">
         <label><input id="future-box" type="checkbox"> Future buildings</label>
       </div>

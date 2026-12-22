@@ -77,7 +77,12 @@ Listed in `TILES` in `citymap/config.py`. A 4 × 3 block (F–I, 4–6) plus the
 
 1. Download and unzip it into `data/<TILE>/` as above (all four downloads).
 2. Add its name to `TILES` in `citymap/config.py`.
-3. Run Notebook 3 or 4. The first load builds its cache in `data/cache/`.
+3. Run `.venv/bin/python export_web.py --with-units` (no notebook needed). Tiles already exported are kept; each
+   new tile builds its cache in `data/cache/` and its web files, about a minute each. The tiles don't have to
+   form a rectangle.
+
+The street names come from `data/streets/street_segments.geojson`, downloaded by Notebook 8, Step 7.2 for the
+tiles of that time plus 500 ft: for new tiles, download it again there, or their streets get no names.
 
 Do **not** change `GLOBAL_ORIGIN` when adding tiles (see the main `README.md`).
 

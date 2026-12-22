@@ -26,7 +26,7 @@ FOOTPRINT_LAYER = "Building_Footprints"
 
 def dxf_path(tile):
     """Return the path of a tile's groundplan DXF file."""
-    return loading.DATA_DIR / tile / f"{tile}_Groundplan_DXF" / f"{tile}_Groundplan_DXF.dxf"
+    return loading.tile_folder(tile, f"{tile}_Groundplan_DXF") / f"{tile}_Groundplan_DXF.dxf"
 
 
 def read_dxf_footprints(tile):

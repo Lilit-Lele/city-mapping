@@ -1,0 +1,15 @@
+{
+  "name": "boston-3d-bug-tests",
+  "private": true,
+  "description": "Regression tests for bugs found on the Boston 3D page (web/). Run against python3 serve.py on http://localhost:8000.",
+  "scripts": {
+    "test": "playwright test",
+    "test:ui": "playwright test --ui",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2"
+  }
+}
